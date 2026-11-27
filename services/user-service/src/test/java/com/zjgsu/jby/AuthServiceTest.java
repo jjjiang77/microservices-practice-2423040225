@@ -23,9 +23,9 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("test")
 class AuthServiceTest {
 
-    /** database/seed.sql 中学生账号的密码哈希 */
+    /** database/user/02-seed.sql 中学生账号的密码哈希 */
     private static final String SEED_STUDENT_HASH = "$2y$10$rKtFxL9LdIL2QMh/3Wb3zOgEIjfMyGo6hCHOfAGrXdqzDm/1XXIqa";
-    /** database/seed.sql 中管理员账号的密码哈希 */
+    /** database/user/02-seed.sql 中管理员账号的密码哈希 */
     private static final String SEED_ADMIN_HASH = "$2y$10$KVHuV3UdsGGwFZOMB24TM.QdbClJM6Upoh93/bGU420AzhHu7Cm.O";
 
     @Autowired

@@ -1,5 +1,6 @@
 package com.zjgsu.jby.service;
 
+import com.zjgsu.jby.config.AppSettings;
 import com.zjgsu.jby.dto.CreateProductRequest;
 import com.zjgsu.jby.dto.PageResponse;
 import com.zjgsu.jby.dto.ProductResponse;
@@ -29,19 +30,19 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProductService {
 
     public static final BigDecimal MIN_PRICE = new BigDecimal("0.01");
-    public static final BigDecimal MAX_PRICE = new BigDecimal("2000.00");
-    public static final int MIN_CREDIT_SCORE = 60;
     private static final List<ProductStatus> UNFINISHED_STATUSES =
             List.of(ProductStatus.PENDING, ProductStatus.ON_SALE);
-    private static final int MAX_PAGE_SIZE = 50;
 
     private final ProductRepository productRepository;
     /** 微服务拆分：不再直接依赖 UserRepository，改用 HTTP 客户端 */
     private final UserClient userClient;
+    /** 价格上限、信用分门槛与分页参数来自 Nacos 配置，可在运行期刷新 */
+    private final AppSettings settings;
 
-    public ProductService(ProductRepository productRepository, UserClient userClient) {
+    public ProductService(ProductRepository productRepository, UserClient userClient, AppSettings settings) {
         this.productRepository = productRepository;
         this.userClient = userClient;
+        this.settings = settings;
     }
 
     // 事务管理本次商品库写入，远程用户查询拥有独立的服务边界。
@@ -50,16 +51,18 @@ public class ProductService {
         // 跨服务调 user-service 查卖家
         Map<String, Object> seller = requireUser(request.sellerId(), "卖家");
         int creditScore = ((Number) seller.get("creditScore")).intValue();
-        if (creditScore < MIN_CREDIT_SCORE) {
+        int minCreditScore = settings.getMinCreditScore();
+        if (creditScore < minCreditScore) {
             throw new BusinessRuleException(
                     "SELLER_CREDIT_TOO_LOW",
-                    "卖家信用分 " + creditScore + " 低于门槛 " + MIN_CREDIT_SCORE + "，暂不允许发布商品");
+                    "卖家信用分 " + creditScore + " 低于门槛 " + minCreditScore + "，暂不允许发布商品");
         }
 
         BigDecimal price = request.price();
-        if (price.compareTo(MIN_PRICE) < 0 || price.compareTo(MAX_PRICE) > 0) {
+        BigDecimal maxPrice = settings.getMaxPrice();
+        if (price.compareTo(MIN_PRICE) < 0 || price.compareTo(maxPrice) > 0) {
             throw new BusinessRuleException(
-                    "PRICE_OUT_OF_RANGE", "商品价格须在 " + MIN_PRICE + " ~ " + MAX_PRICE + " 元之间，当前为 " + price);
+                    "PRICE_OUT_OF_RANGE", "商品价格须在 " + MIN_PRICE + " ~ " + maxPrice + " 元之间，当前为 " + price);
         }
 
         String title = request.title().trim();
@@ -82,11 +85,12 @@ public class ProductService {
 
     @Transactional(readOnly = true)
     public PageResponse<ProductResponse> search(
-            ProductStatus status, ProductCategory category, Long sellerId, int page, int size) {
-        // 限制每页条数，默认按创建时间倒序。
+            ProductStatus status, ProductCategory category, Long sellerId, int page, Integer size) {
+        // 未显式传入 size 时使用 Nacos 配置的默认分页大小，并限制在上限内。
+        int pageSize = (size == null || size < 1) ? settings.getDefaultPageSize() : size;
         Pageable pageable = PageRequest.of(
                 Math.max(page, 0),
-                Math.min(Math.max(size, 1), MAX_PAGE_SIZE),
+                Math.min(pageSize, settings.getMaxPageSize()),
                 Sort.by(Sort.Direction.DESC, "createdAt"));
 
         // 所有可选条件共同生效，避免 sellerId 覆盖状态与分类过滤。
@@ -123,10 +127,11 @@ public class ProductService {
                     "PRODUCT_NOT_ON_SALE", "商品当前状态为 " + product.getStatus() + "，不可购买");
         }
         int buyerCredit = ((Number) buyer.get("creditScore")).intValue();
-        if (buyerCredit < MIN_CREDIT_SCORE) {
+        int minCreditScore = settings.getMinCreditScore();
+        if (buyerCredit < minCreditScore) {
             throw new BusinessRuleException(
                     "BUYER_CREDIT_TOO_LOW",
-                    "买家信用分 " + buyerCredit + " 低于门槛 " + MIN_CREDIT_SCORE + "，暂不允许下单");
+                    "买家信用分 " + buyerCredit + " 低于门槛 " + minCreditScore + "，暂不允许下单");
         }
 
         // 当前只改变商品状态。顺序重复购买会被状态检查拦截，并发竞争仍需原子更新。

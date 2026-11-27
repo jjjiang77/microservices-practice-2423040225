@@ -46,7 +46,7 @@ curl -s http://127.0.0.1:8080/actuator/health
 # {"status":"UP",...}
 ```
 
-启动与路由验证：
+启动与路由验证（Compose 现在编排 `mysql-user`、`mysql-product`、`mysql-purchase` 三个独立 MySQL 实例，宿主机端口 `127.0.0.1:13306/13307/13308`，每个实例只承载自己那一个库）：
 
 ```bash
 cp .env.example .env      # 首次：填入 JWT_SECRET、GATEWAY_INTERNAL_SECRET 与数据库密码

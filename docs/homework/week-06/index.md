@@ -39,12 +39,12 @@ services/
 
 ## 三、本地编排
 
-根目录 `compose.yaml` 一次拉起 Nacos、MySQL 和三个业务服务：
+根目录 `compose.yaml` 一次拉起 Nacos、三个独立 MySQL 实例和三个业务服务：
 
 - Nacos 3.2.4 使用 standalone 模式，控制台映射 `127.0.0.1:18080`，服务端口 8848 与 gRPC 端口 9848 同时暴露。
-- 一个 MySQL 8.4.11 实例承载三个独立业务库。`database/bootstrap.sh` 在空卷首次启动时建库、建表、导入示例数据，并创建三个账号；每个账号只被授予自己同名库的增删改查权限。
-- MySQL 配置健康检查，业务服务等待 `service_healthy` 后再启动，避免先连库失败。
-- 数据使用命名卷 `mysql-data`、`nacos-data`、`nacos-logs` 持久化。
+- 三个 MySQL 8.4.11 实例分别是 `mysql-user`、`mysql-product`、`mysql-purchase`，每个实例只承载一个业务库。`database/user`、`database/product`、`database/purchase` 下的 `00-bootstrap.sh`、`01-schema.sql`、`02-seed.sql` 只初始化自己的库，并创建只被授权同名库的账号。
+- MySQL 宿主机端口只绑回环地址：`127.0.0.1:13306`、`13307`、`13308`；每个实例都有健康检查，业务服务等待对应的 `service_healthy` 后再启动。
+- 数据使用命名卷 `mysql-user-data`、`mysql-product-data`、`mysql-purchase-data`、`nacos-data`、`nacos-logs` 持久化；旧 `mysql-data` 卷保留但不再挂载。
 - `product-service-replica` 复用商品服务定义，不映射宿主机端口，用于第八周的双实例负载均衡验证。
 
 启动命令：
@@ -60,13 +60,18 @@ bash scripts/smoke-test.sh    # 健康检查
 
 ```text
 SERVICE                   STATUS                    PORTS
-mysql                     Up 30 minutes (healthy)   3306/tcp, 33060/tcp
-nacos                     Up 30 minutes             127.0.0.1:8848->8848/tcp, 127.0.0.1:9848->9848/tcp, 127.0.0.1:18080->8080/tcp
-product-service           Up 19 minutes             127.0.0.1:8080->8080/tcp
-product-service-replica   Up 19 minutes             8080/tcp
-purchase-service          Up 30 minutes             127.0.0.1:8083->8083/tcp
-user-service              Up 3 minutes              127.0.0.1:8081->8081/tcp
+gateway-service           Up                        127.0.0.1:8080->8080/tcp
+mysql-product             Up (healthy)              127.0.0.1:13307->3306/tcp
+mysql-purchase            Up (healthy)              127.0.0.1:13308->3306/tcp
+mysql-user                Up (healthy)              127.0.0.1:13306->3306/tcp
+nacos                     Up                        127.0.0.1:8848->8848/tcp, 127.0.0.1:9848->9848/tcp, 127.0.0.1:18080->8080/tcp
+product-service           Up                        127.0.0.1:18081->8080/tcp
+product-service-replica   Up                        8080/tcp
+purchase-service          Up                        127.0.0.1:8083->8083/tcp
+user-service              Up                        127.0.0.1:8081->8081/tcp
 ```
+
+> 端口说明：`8080` 是网关；商品服务容器内仍为 8080，宿主机映射为 18081。第 6 周记录中的商品 8080 直连命令在加入网关后需要改成 18081，或先登录取 Token 再走网关。
 
 ## 四、验证
 

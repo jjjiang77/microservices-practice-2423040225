@@ -3,26 +3,42 @@ server:
 spring:
   application:
     name: purchase-service
+  config:
+    # 从 Nacos 配置中心导入：先共享配置，再服务专属配置（后者优先级更高）。
+    import:
+      - optional:nacos:shangxiaotao-common-${APP_ENV:dev}.yml?group=${NACOS_CONFIG_GROUP:SHANGXIAOTAO_GROUP}&refreshEnabled=true
+      - optional:nacos:purchase-service-${APP_ENV:dev}.yml?group=${NACOS_CONFIG_GROUP:SHANGXIAOTAO_GROUP}&refreshEnabled=true
   datasource:
     url: ${DB_URL:jdbc:mysql://localhost:3306/shangxiaotao_purchase}
     username: ${DB_USERNAME:shangxiaotao_purchase}
     password: ${DB_PASSWORD:shangxiaotao}
   cloud:
-    openfeign:
-      client:
-        config:
-          product-service:
-            connectTimeout: 3000
-            readTimeout: 5000
     nacos:
+      config:
+        server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
+        username: ${NACOS_USERNAME:nacos}
+        password: ${NACOS_PASSWORD:}
+        namespace: ${NACOS_CONFIG_NAMESPACE:dev}
+        group: ${NACOS_CONFIG_GROUP:SHANGXIAOTAO_GROUP}
+        file-extension: yml
+        refresh-enabled: true
       discovery:
         server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
         username: ${NACOS_USERNAME:nacos}
         password: ${NACOS_PASSWORD:}
         namespace: ${NACOS_NAMESPACE:}
         group: PERSONAL_GROUP
+    openfeign:
+      client:
+        config:
+          product-service:
+            connectTimeout: 3000
+            readTimeout: 5000
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,appconfig
+logging:
+  level:
+    com.zjgsu.jby: INFO

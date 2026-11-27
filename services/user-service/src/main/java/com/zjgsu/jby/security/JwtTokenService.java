@@ -1,5 +1,6 @@
 package com.zjgsu.jby.security;
 
+import com.zjgsu.jby.config.AppSettings;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
@@ -13,6 +14,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * HS256 JWT 签发器。载荷包含学号、用户主键和角色，网关用同一密钥验签。
+ * 有效期来自 Nacos 配置，刷新后新签发的 Token 立即使用新值。
  */
 @Service
 public class JwtTokenService {
@@ -20,18 +22,18 @@ public class JwtTokenService {
     private static final Base64.Encoder URL_ENCODER = Base64.getUrlEncoder().withoutPadding();
 
     private final byte[] secret;
-    private final long ttlSeconds;
+    private final AppSettings settings;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public JwtTokenService(
             @Value("${app.security.jwt-secret}") String secret,
-            @Value("${app.security.jwt-ttl-seconds:3600}") long ttlSeconds) {
+            AppSettings settings) {
         this.secret = secret.getBytes(StandardCharsets.UTF_8);
-        this.ttlSeconds = ttlSeconds;
+        this.settings = settings;
     }
 
     public long ttlSeconds() {
-        return ttlSeconds;
+        return settings.getJwtTtlSeconds();
     }
 
     /**
@@ -46,7 +48,7 @@ public class JwtTokenService {
         payload.put("uid", userId);
         payload.put("role", role);
         payload.put("iat", now);
-        payload.put("exp", now + ttlSeconds);
+        payload.put("exp", now + ttlSeconds());
 
         String signingInput = encode(header) + "." + encode(payload);
         return signingInput + "." + URL_ENCODER.encodeToString(hmac(signingInput));

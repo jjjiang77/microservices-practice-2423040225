@@ -9,6 +9,18 @@
 # 统一入口：http://127.0.0.1:8080（gateway-service）
 # 不使用已废弃的 version 字段。
 
+x-mysql-env: &mysql-env
+  MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 .env 中设置 MYSQL_ROOT_PASSWORD}
+  TZ: Asia/Shanghai
+
+x-mysql-healthcheck: &mysql-healthcheck
+  # 真实服务器就绪后 mysqladmin ping 才返回成功；init 阶段的临时实例不会导致误判
+  test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+  interval: 5s
+  timeout: 5s
+  retries: 20
+  start_period: 20s
+
 services:
   nacos:
     image: nacos/nacos-server:v3.2.4
@@ -25,28 +37,62 @@ services:
     volumes:
       - nacos-data:/home/nacos/data
       - nacos-logs:/home/nacos/logs
-    networks: [shangxiaotao]
-  # 一个 MySQL 实例承载三个独立业务库，保留原数据卷便于迁移。
-  mysql:
-    image: mysql:8.4.11
-    environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 .env 中设置 MYSQL_ROOT_PASSWORD}
-      LEGACY_MYSQL_DATABASE: ${MYSQL_DATABASE:-shangxiaotao}
-      USER_DB_PASSWORD: ${USER_DB_PASSWORD:-${MYSQL_PASSWORD:?请设置 MYSQL_PASSWORD}}
-      PRODUCT_DB_PASSWORD: ${PRODUCT_DB_PASSWORD:-${MYSQL_PASSWORD:?请设置 MYSQL_PASSWORD}}
-      PURCHASE_DB_PASSWORD: ${PURCHASE_DB_PASSWORD:-${MYSQL_PASSWORD:?请设置 MYSQL_PASSWORD}}
-      TZ: Asia/Shanghai
-    volumes:
-      - mysql-data:/var/lib/mysql
-      - ./database:/opt/shangxiaotao-db:ro
-      - ./database/bootstrap.sh:/docker-entrypoint-initdb.d/01-bootstrap.sh:ro
     healthcheck:
-      # 真实服务器就绪后 mysqladmin ping 才返回成功；init 阶段的临时实例不会导致误判
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      # 控制台可访问即视为 Nacos 已就绪，避免业务服务在认证模块初始化前启动
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/ >/dev/null"]
       interval: 5s
       timeout: 5s
-      retries: 20
-      start_period: 20s
+      retries: 30
+      start_period: 30s
+    networks: [shangxiaotao]
+  # 三个独立 MySQL 实例，各自一个库、一个数据卷、一套健康检查。
+  # 旧 mysql-data 卷不再挂载，保留在磁盘上便于回滚；不要执行 docker volume rm mysql-data。
+  mysql-user:
+    image: mysql:8.4.11
+    environment:
+      <<: *mysql-env
+      MYSQL_DATABASE: shangxiaotao_user
+      DB_NAME: shangxiaotao_user
+      DB_PASSWORD: ${USER_DB_PASSWORD:-${MYSQL_PASSWORD:?请设置 MYSQL_PASSWORD}}
+    ports:
+      - "127.0.0.1:13306:3306"
+    volumes:
+      - mysql-user-data:/var/lib/mysql
+      - ./database/user:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      <<: *mysql-healthcheck
+    networks: [shangxiaotao]
+
+  mysql-product:
+    image: mysql:8.4.11
+    environment:
+      <<: *mysql-env
+      MYSQL_DATABASE: shangxiaotao_product
+      DB_NAME: shangxiaotao_product
+      DB_PASSWORD: ${PRODUCT_DB_PASSWORD:-${MYSQL_PASSWORD:?请设置 MYSQL_PASSWORD}}
+    ports:
+      - "127.0.0.1:13307:3306"
+    volumes:
+      - mysql-product-data:/var/lib/mysql
+      - ./database/product:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      <<: *mysql-healthcheck
+    networks: [shangxiaotao]
+
+  mysql-purchase:
+    image: mysql:8.4.11
+    environment:
+      <<: *mysql-env
+      MYSQL_DATABASE: shangxiaotao_purchase
+      DB_NAME: shangxiaotao_purchase
+      DB_PASSWORD: ${PURCHASE_DB_PASSWORD:-${MYSQL_PASSWORD:?请设置 MYSQL_PASSWORD}}
+    ports:
+      - "127.0.0.1:13308:3306"
+    volumes:
+      - mysql-purchase-data:/var/lib/mysql
+      - ./database/purchase:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      <<: *mysql-healthcheck
     networks: [shangxiaotao]
 
   # ---- 服务1：product-service（原 monolith 改造，商品域，容器端口 8080 / 宿主机 18081）----
@@ -56,15 +102,15 @@ services:
     image: product-service:week06
     # 等数据库 + user-service 都就绪再启动，避免先起连不上库/调不通用户服务
     depends_on:
-      mysql:
+      mysql-product:
         condition: service_healthy
       user-service:
         condition: service_started
       nacos:
-        condition: service_started
+        condition: service_healthy
     environment:
-      # 用 compose 服务名 mysql 连接，不使用 localhost
-      DB_URL: jdbc:mysql://mysql:3306/shangxiaotao_product?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      # 用 compose 服务名连接商品库实例，不使用 localhost
+      DB_URL: jdbc:mysql://mysql-product:3306/shangxiaotao_product?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
       SERVER_TOMCAT_ACCESSLOG_ENABLED: "true"
       SERVER_TOMCAT_BASEDIR: /tmp/product-tomcat
       DB_USERNAME: shangxiaotao_product
@@ -73,6 +119,10 @@ services:
       NACOS_SERVER_ADDR: nacos:8848
       NACOS_USERNAME: ${NACOS_USERNAME:-nacos}
       NACOS_PASSWORD: ${NACOS_PASSWORD:?设置 Nacos 初始化后的密码}
+      # Nacos 配置中心：dev/test 通过命名空间隔离，非敏感配置集中管理
+      APP_ENV: ${APP_ENV:-dev}
+      NACOS_CONFIG_NAMESPACE: ${NACOS_CONFIG_NAMESPACE:-dev}
+      NACOS_CONFIG_GROUP: ${NACOS_CONFIG_GROUP:-SHANGXIAOTAO_GROUP}
       # 调用 user-service 时携带的内部密钥，必须与 user-service 一致
       GATEWAY_INTERNAL_SECRET: ${GATEWAY_INTERNAL_SECRET:?请在 .env 中设置 GATEWAY_INTERNAL_SECRET}
     ports:
@@ -91,17 +141,21 @@ services:
     image: user-service:week06
     # 仅等数据库健康（user-service 不依赖其他微服务）
     depends_on:
-      mysql:
+      mysql-user:
         condition: service_healthy
       nacos:
-        condition: service_started
+        condition: service_healthy
     environment:
-      DB_URL: jdbc:mysql://mysql:3306/shangxiaotao_user?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      DB_URL: jdbc:mysql://mysql-user:3306/shangxiaotao_user?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
       DB_USERNAME: shangxiaotao_user
       DB_PASSWORD: ${USER_DB_PASSWORD:-${MYSQL_PASSWORD:?请设置 MYSQL_PASSWORD}}
       NACOS_SERVER_ADDR: nacos:8848
       NACOS_USERNAME: ${NACOS_USERNAME:-nacos}
       NACOS_PASSWORD: ${NACOS_PASSWORD:?设置 Nacos 初始化后的密码}
+      # 配置中心：与商品服务共用 dev 命名空间和分组
+      APP_ENV: ${APP_ENV:-dev}
+      NACOS_CONFIG_NAMESPACE: ${NACOS_CONFIG_NAMESPACE:-dev}
+      NACOS_CONFIG_GROUP: ${NACOS_CONFIG_GROUP:-SHANGXIAOTAO_GROUP}
       # 与网关共享的 JWT 密钥与内部调用密钥
       JWT_SECRET: ${JWT_SECRET:?请在 .env 中设置 JWT_SECRET}
       JWT_TTL_SECONDS: ${JWT_TTL_SECONDS:-3600}
@@ -115,19 +169,23 @@ services:
       context: ./services/purchase-service
     image: purchase-service:week08
     depends_on:
-      mysql:
+      mysql-purchase:
         condition: service_healthy
       nacos:
-        condition: service_started
+        condition: service_healthy
       product-service:
         condition: service_started
     environment:
-      DB_URL: jdbc:mysql://mysql:3306/shangxiaotao_purchase?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      DB_URL: jdbc:mysql://mysql-purchase:3306/shangxiaotao_purchase?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
       DB_USERNAME: shangxiaotao_purchase
       DB_PASSWORD: ${PURCHASE_DB_PASSWORD:-${MYSQL_PASSWORD:?请设置 MYSQL_PASSWORD}}
       NACOS_SERVER_ADDR: nacos:8848
       NACOS_USERNAME: ${NACOS_USERNAME:-nacos}
       NACOS_PASSWORD: ${NACOS_PASSWORD:?设置 Nacos 初始化后的密码}
+      # 配置中心：购买业务开关由共享配置提供并支持动态刷新
+      APP_ENV: ${APP_ENV:-dev}
+      NACOS_CONFIG_NAMESPACE: ${NACOS_CONFIG_NAMESPACE:-dev}
+      NACOS_CONFIG_GROUP: ${NACOS_CONFIG_GROUP:-SHANGXIAOTAO_GROUP}
     ports:
       - "127.0.0.1:8083:8083"
     networks: [shangxiaotao]
@@ -139,7 +197,7 @@ services:
     image: gateway-service:week09
     depends_on:
       nacos:
-        condition: service_started
+        condition: service_healthy
       user-service:
         condition: service_started
       product-service:
@@ -160,7 +218,9 @@ services:
 volumes:
   nacos-data:
   nacos-logs:
-  mysql-data:
+  mysql-user-data:
+  mysql-product-data:
+  mysql-purchase-data:
 
 networks:
   shangxiaotao:

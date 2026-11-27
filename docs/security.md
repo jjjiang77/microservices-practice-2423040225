@@ -78,11 +78,11 @@ JWT 中的 `role` 是唯一可信来源；网关不会读取客户端传入的 `
 | 2423040001 | Student@123 | STUDENT（低信用） |
 | admin | Admin@123 | ADMIN |
 
-账号来自 `database/seed.sql`，只在空数据卷首次初始化时导入。
+账号来自 `database/user/02-seed.sql`，只在用户库的空数据卷首次初始化时导入。
 
 ## 八、迁移与限制
 
-- 已有数据卷不会自动补 `password_hash` 列，需执行：
+- 新的 `mysql-user-data` 卷在首次初始化时已包含 `password_hash` 列；旧的 `mysql-data` 卷不再挂载，也不会自动补列，如要恢复旧数据需手动执行：
 
   ```sql
   ALTER TABLE shangxiaotao_user.t_user

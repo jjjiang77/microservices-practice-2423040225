@@ -12,12 +12,14 @@ microservices-practice-2423040225/
 │   ├── product-service/       # 容器 8080 / 宿主机 18081：商品发布、审核与状态流转
 │   └── purchase-service/      # 8083：发现商品服务并转发购买请求
 ├── pom.xml                    # Maven 聚合四个服务
-├── compose.yaml               # 编排网关、三个业务服务、MySQL 与 Nacos
+├── compose.yaml               # 编排网关、三个业务服务、三个独立 MySQL 实例与 Nacos
 ├── .env.example               # 本地环境配置模板（含 JWT 与内部密钥占位符）
-├── database/                 # 现行分库建表、账号初始化与迁移
+├── database/                  # 按库拆分的建表、账号初始化与种子数据
 ├── scripts/
 │   ├── smoke-test.sh          # 健康检查
 │   ├── auth-test.sh           # 网关鉴权自动测试（401/403/200/防绕过）
+│   ├── config-test.sh         # Nacos 配置读取与动态刷新验证
+│   ├── migrate-databases.sh   # 三个独立库的补建/初始化
 │   └── verify-midterm.py      # HTTP 业务链路验收
 ├── docs/
 │   ├── homework/              # 各周作业与记录
@@ -44,11 +46,24 @@ microservices-practice-2423040225/
 | `/api/products/**` | product-service | 需 JWT |
 | `/api/purchases/**` | purchase-service | 需 JWT |
 
+端口对照（宿主机均只绑定 `127.0.0.1`）：
+
+| 组件 | 宿主机端口 | 容器端口 | 说明 |
+|---|---|---|---|
+| gateway-service | 8080 | 8080 | 唯一对外入口，健康检查 `/actuator/health` |
+| product-service | 18081 | 8080 | 商品服务容器内仍监听 8080 |
+| user-service | 8081 | 8081 | 登录、用户查询与管理端 |
+| purchase-service | 8083 | 8083 | 购买请求转发 |
+| mysql-user | 13306 | 3306 | `shangxiaotao_user` |
+| mysql-product | 13307 | 3306 | `shangxiaotao_product` |
+| mysql-purchase | 13308 | 3306 | `shangxiaotao_purchase` |
+
 启动与验证：
 
 ```bash
 cp .env.example .env      # 填入数据库密码、JWT_SECRET、GATEWAY_INTERNAL_SECRET
 docker compose up -d --build
+./scripts/smoke-test.sh   # Nacos、网关与三个业务服务健康检查
 curl -s http://127.0.0.1:8080/actuator/health
 ./scripts/auth-test.sh
 ```
@@ -64,21 +79,43 @@ curl -s http://127.0.0.1:8080/actuator/health
 
 认证流程、角色权限与防绕过说明见 [docs/security.md](docs/security.md)，本周作业记录见 [week-09](docs/homework/week-09/index.md)。
 
+## 配置中心（Nacos Config）
+
+三个业务服务通过 Nacos Config 集中读取非敏感配置，Compose 中的 `APP_ENV` 决定加载哪一套 Data ID。`dev` 与 `test` 使用独立命名空间隔离，产物与镜像不变。
+
+| 命名空间 | 分组 | Data ID | 用途 |
+|---|---|---|---|
+| dev | SHANGXIAOTAO_GROUP | shangxiaotao-common-dev.yml | 环境名、价格上限、信用分门槛、分页上限、购买开关 |
+| dev | SHANGXIAOTAO_GROUP | user-service-dev.yml | JWT 有效期 |
+| dev | SHANGXIAOTAO_GROUP | product-service-dev.yml | 商品列表默认分页大小 |
+| dev | SHANGXIAOTAO_GROUP | purchase-service-dev.yml | 购买服务日志级别 |
+| test | SHANGXIAOTAO_GROUP | shangxiaotao-common-test.yml 等 4 个 | test 环境同名配置，取值不同 |
+
+```bash
+./scripts/config-test.sh      # 发布 dev/test 配置、校验服务读取、验证动态刷新
+curl -s http://127.0.0.1:18081/actuator/appconfig | jq
+```
+
+- 配置变更后 `@RefreshScope` Bean 自动重建：分页大小、购买开关等无需重启或重新打包即可生效。
+- 密码、JWT_SECRET、数据库口令等敏感值仍只通过 `.env` 注入，不写入 Nacos 和仓库；`.env` 已被忽略，模板见 `.env.example`。
+- 完整 Data ID 说明、环境边界与排查方式见 [docs/configuration.md](docs/configuration.md)，本周记录见 [week-10](docs/homework/week-10/index.md)。
+
 ## 数据库按服务隔离
 
-Compose 使用一个 MySQL 实例承载三个独立库。账号只能访问与自己同名的业务库。
+Compose 使用三个独立 MySQL 8.4.11 实例：`mysql-user`、`mysql-product`、`mysql-purchase`。每个实例只承载一个库，拥有独立数据卷和健康检查；账号只被授权访问自己的库。宿主机端口只绑定回环地址，分别为 13306、13307、13308。
 
-| 服务 | 数据库 | 职责 |
-|---|---|---|
-| user-service | shangxiaotao_user | 用户、学号和信用分 |
-| product-service | shangxiaotao_product | 商品、卖家编号和状态 |
-| purchase-service | shangxiaotao_purchase | 独立 JDBC 连接，预留给后续订单持久化 |
+| 服务 | 数据库实例 | 库 | 宿主机端口 |
+|---|---|---|---|
+| user-service | mysql-user | shangxiaotao_user | 127.0.0.1:13306 |
+| product-service | mysql-product | shangxiaotao_product | 127.0.0.1:13307 |
+| purchase-service | mysql-purchase | shangxiaotao_purchase | 127.0.0.1:13308 |
 
 商品库保留 `seller_id` 作为业务引用，卖家资料仍由商品服务通过 HTTP 读取。现有购买入口继续调用商品服务更新商品状态。
 
-- 新数据卷用 `docker compose up -d --build` 自动建库、授予权限并导入示例数据。
-- 已有共用库运行 `./scripts/migrate-databases.sh`。脚本先构建镜像，再暂停业务服务，按原 ID 复制用户和商品，最后启动分库后的服务。原库和命名卷保留。迁移完成标记使脚本可以重跑。
-- 分库账号的密码可在 `.env` 中独立配置。已有环境可以沿用 `MYSQL_PASSWORD`。改密码后重新执行迁移脚本以更新账号配置。
+- 新数据卷用 `docker compose up -d --build` 自动建库、授予权限并导入示例数据；`database/user`、`database/product`、`database/purchase` 下的脚本只初始化自己的库。
+- 旧 `mysql-data` 卷保留在磁盘上但不再挂载，不自动迁移旧数据；需要回滚时可恢复旧的编排配置。
+- 已有独立卷执行 `./scripts/migrate-databases.sh`，脚本会补建账号、表和种子数据，可重复执行。
+- 分库账号的密码可在 `.env` 中独立配置。已有环境可以沿用 `MYSQL_PASSWORD`；改密码后重新执行迁移脚本以更新账号配置。
 - 本机运行服务时，通过 `DB_URL`、`DB_USERNAME` 和 `DB_PASSWORD` 指向对应库。容器使用 Compose 注入的配置。
 
 期中最新核查（2026-11-09）：以 Compose 实际绑定的 127.0.0.1 访问，健康、商品发布、审核、组合筛选、跨服务购买及持久化查询通过，价格、自购、重复发布与重复购买拦截符合预期。先前 localhost 返回的 404 不能代表个人项目故障，已更正。旧测试仍引用拆分前用户实体，需要迁移。详见 [期中说明](docs/midterm/期中汇报文字说明.md)。
@@ -510,4 +547,4 @@ curl -i http://localhost:8080/api/products/1
 
 本地 `.env` 需补充 `.env.example` 中的 Nacos 配置，不要覆盖已有数据库密码。Token 密钥须为至少 32 字节随机值的 Base64 编码。先执行 `docker compose up -d nacos`，打开 `http://localhost:18080/` 完成管理员密码初始化，将实际密码填入本地 `NACOS_PASSWORD`，再执行 `docker compose up -d --build`。控制台端口为 18080，8848 为服务端口，9848 为 SDK 通信端口，均只映射本机。控制台选择默认命名空间及 `PERSONAL_GROUP` 查看实例。
 
-根目录执行 `bash scripts/smoke-test.sh` 检查控制台与三个服务的健康接口；脚本失败返回非零。跨服务购买、依赖下线与恢复、双实例轮询和故障注入均由 `scripts/e2e-test.sh` 验证，详见 [Week 08](docs/homework/week-08/index.md)。
+根目录执行 `./scripts/smoke-test.sh` 检查 Nacos 控制台、网关与三个业务服务的健康接口（`HEALTH_URLS` 可用“名称=地址”覆盖）；脚本失败返回非零。跨服务购买、依赖下线与恢复、双实例轮询和故障注入均由 `scripts/e2e-test.sh` 验证，详见 [Week 08](docs/homework/week-08/index.md)。

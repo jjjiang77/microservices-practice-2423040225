@@ -1,5 +1,6 @@
 package com.zjgsu.jby;
 
+import com.zjgsu.jby.config.AppSettings;
 import feign.FeignException;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -15,12 +16,18 @@ import org.springframework.web.server.ResponseStatusException;
 public class PurchaseService {
 
     private final ProductClient products;
+    private final AppSettings settings;
 
-    public PurchaseService(ProductClient products) {
+    public PurchaseService(ProductClient products, AppSettings settings) {
         this.products = products;
+        this.settings = settings;
     }
 
     public ResponseEntity<Map<String, Object>> purchase(Long productId, Long buyerId) {
+        // 业务开关来自 Nacos 配置，修改后无需重启即可生效。
+        if (!settings.isPurchaseEnabled()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "购买功能已通过配置中心关闭");
+        }
         try {
             var response = products.purchase(productId, new ProductClient.Buyer(buyerId));
             return ResponseEntity.status(response.getStatusCode()).body(response.getBody());

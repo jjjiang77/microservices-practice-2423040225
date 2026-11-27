@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" font-family="PingFang SC, Hiragino Sans GB, Microsoft YaHei, sans-serif">
+  <rect width="1600" height="900" fill="#ffffff"/>
+
+  <text x="100" y="78" font-size="30" font-weight="700" fill="#0f172a">项目目录结构</text>
+  <text x="100" y="112" font-size="16" fill="#64748b">业务代码、构建配置、运行配置分开</text>
+
+  <text x="100" y="180" font-size="25" font-weight="700" fill="#0f172a">microservices-practice-2423040225/</text>
+
+  <!-- 树干 -->
+  <line x1="110" y1="212" x2="110" y2="724" stroke="#cbd5e1" stroke-width="2"/>
+  <line x1="110" y1="228" x2="136" y2="228" stroke="#cbd5e1" stroke-width="2"/>
+  <line x1="110" y1="408" x2="136" y2="408" stroke="#cbd5e1" stroke-width="2"/>
+  <line x1="110" y1="446" x2="136" y2="446" stroke="#cbd5e1" stroke-width="2"/>
+  <line x1="110" y1="484" x2="136" y2="484" stroke="#cbd5e1" stroke-width="2"/>
+  <line x1="110" y1="522" x2="136" y2="522" stroke="#cbd5e1" stroke-width="2"/>
+  <line x1="110" y1="560" x2="136" y2="560" stroke="#cbd5e1" stroke-width="2"/>
+  <line x1="110" y1="598" x2="136" y2="598" stroke="#cbd5e1" stroke-width="2"/>
+  <line x1="110" y1="636" x2="136" y2="636" stroke="#cbd5e1" stroke-width="2"/>
+  <line x1="110" y1="686" x2="136" y2="686" stroke="#cbd5e1" stroke-width="2"/>
+  <line x1="110" y1="724" x2="136" y2="724" stroke="#cbd5e1" stroke-width="2"/>
+
+  <!-- services 子树 -->
+  <line x1="164" y1="228" x2="164" y2="349" stroke="#cbd5e1" stroke-width="2"/>
+  <line x1="164" y1="269" x2="190" y2="269" stroke="#cbd5e1" stroke-width="2"/>
+  <line x1="164" y1="309" x2="190" y2="309" stroke="#cbd5e1" stroke-width="2"/>
+  <line x1="164" y1="349" x2="190" y2="349" stroke="#cbd5e1" stroke-width="2"/>
+
+  <!-- 目录与说明 -->
+  <text x="148" y="234" font-size="21" font-weight="700" fill="#1d4ed8">services/</text>
+  <text x="200" y="275" font-size="20" fill="#1e40af">user-service/</text>
+  <text x="600" y="275" font-size="16" fill="#475569">用户注册、查询与信用资料 · 8081</text>
+
+  <text x="200" y="315" font-size="20" fill="#1e40af">product-service/</text>
+  <text x="600" y="315" font-size="16" fill="#475569">商品发布、审核、筛选与状态流转 · 8080</text>
+
+  <text x="200" y="355" font-size="20" fill="#1e40af">purchase-service/</text>
+  <text x="600" y="355" font-size="16" fill="#475569">购买入口、Feign 调用与异常映射 · 8083</text>
+
+  <text x="148" y="414" font-size="20" fill="#0f172a">compose.yaml</text>
+  <text x="600" y="414" font-size="16" fill="#475569">启动 3 个服务 + 商品副本 + MySQL + Nacos</text>
+
+  <text x="148" y="452" font-size="20" fill="#0f172a">pom.xml</text>
+  <text x="600" y="452" font-size="16" fill="#475569">聚合三个服务（Maven 构建入口）</text>
+
+  <text x="148" y="490" font-size="20" fill="#0f172a">README.md</text>
+  <text x="600" y="490" font-size="16" fill="#475569">项目说明与每周进度</text>
+
+  <text x="148" y="528" font-size="20" fill="#0f172a">.env.example</text>
+  <text x="600" y="528" font-size="16" fill="#475569">密码与端口模板（复制为 .env）</text>
+
+  <text x="148" y="566" font-size="20" fill="#0f172a">scripts/</text>
+  <text x="600" y="566" font-size="16" fill="#475569">健康检查与端到端验收</text>
+
+  <text x="148" y="604" font-size="20" fill="#0f172a">docs/</text>
+  <text x="600" y="604" font-size="16" fill="#475569">每周作业文档与截图</text>
+
+  <text x="148" y="642" font-size="20" fill="#0f172a">database/</text>
+  <text x="600" y="642" font-size="16" fill="#475569">建库建表与初始化数据</text>
+
+  <text x="148" y="692" font-size="20" fill="#94a3b8">monolith/</text>
+  <text x="600" y="692" font-size="16" fill="#94a3b8">早期单体，仅作对照（不参与构建）</text>
+
+  <text x="148" y="730" font-size="20" fill="#94a3b8">user-service/</text>
+  <text x="600" y="730" font-size="16" fill="#94a3b8">早期副本，不参与构建（建议归档）</text>
+
+  <line x1="100" y1="775" x2="1500" y2="775" stroke="#e2e8f0" stroke-width="1.5"/>
+  <text x="100" y="810" font-size="15" fill="#94a3b8">灰色目录为历史对照，不在根 POM 中，也不参与当前运行。</text>
+</svg>

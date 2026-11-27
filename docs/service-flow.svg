@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" font-family="PingFang SC, Hiragino Sans GB, Microsoft YaHei, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <rect width="1600" height="900" fill="#ffffff"/>
+
+  <text x="80" y="82" font-size="40" font-weight="700" fill="#0f172a">服务流程与架构</text>
+  <text x="80" y="120" font-size="17" fill="#64748b">商小淘 · 买家下单</text>
+
+  <line x1="80" y1="155" x2="1460" y2="155" stroke="#e2e8f0" stroke-width="1.5"/>
+
+  <!-- 买家 -->
+  <rect x="80" y="230" width="200" height="150" rx="16" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.8"/>
+  <text x="180" y="292" font-size="26" font-weight="700" fill="#0f172a" text-anchor="middle">买家</text>
+  <text x="180" y="330" font-size="15" fill="#64748b" text-anchor="middle">API 客户端</text>
+
+  <!-- 购买服务 -->
+  <rect x="400" y="230" width="270" height="150" rx="16" fill="#faf5ff" stroke="#c4b5fd" stroke-width="1.8"/>
+  <text x="535" y="292" font-size="26" font-weight="700" fill="#6d28d9" text-anchor="middle">购买服务</text>
+  <text x="535" y="330" font-size="15" fill="#7c3aed" text-anchor="middle">转发购买</text>
+
+  <!-- 商品服务 -->
+  <rect x="770" y="230" width="280" height="150" rx="16" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.8"/>
+  <text x="910" y="292" font-size="26" font-weight="700" fill="#1d4ed8" text-anchor="middle">商品服务</text>
+  <text x="910" y="330" font-size="15" fill="#2563eb" text-anchor="middle">两个实例 · 轮询</text>
+
+  <!-- 用户服务 -->
+  <rect x="1160" y="230" width="280" height="150" rx="16" fill="#f0fdfa" stroke="#5eead4" stroke-width="1.8"/>
+  <text x="1300" y="292" font-size="26" font-weight="700" fill="#0f766e" text-anchor="middle">用户服务</text>
+  <text x="1300" y="330" font-size="15" fill="#0d9488" text-anchor="middle">校验买家</text>
+
+  <!-- 调用箭头 -->
+  <line x1="280" y1="305" x2="392" y2="305" stroke="#475569" stroke-width="2.2" marker-end="url(#arrow)"/>
+  <text x="340" y="288" font-size="14" fill="#475569" text-anchor="middle">① 提交购买</text>
+
+  <line x1="670" y1="305" x2="762" y2="305" stroke="#475569" stroke-width="2.2" marker-end="url(#arrow)"/>
+  <text x="720" y="288" font-size="14" fill="#475569" text-anchor="middle">② Feign 调用</text>
+
+  <line x1="1050" y1="305" x2="1152" y2="305" stroke="#475569" stroke-width="2.2" marker-end="url(#arrow)"/>
+  <text x="1105" y="288" font-size="14" fill="#475569" text-anchor="middle">③ 查询买家</text>
+
+  <line x1="80" y1="455" x2="1460" y2="455" stroke="#e2e8f0" stroke-width="1.5"/>
+  <text x="80" y="490" font-size="15" font-weight="700" fill="#64748b">基础架构</text>
+
+  <!-- Nacos -->
+  <rect x="80" y="520" width="620" height="140" rx="16" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.8"/>
+  <rect x="80" y="520" width="8" height="140" rx="4" fill="#f59e0b"/>
+  <text x="120" y="565" font-size="28" font-weight="700" fill="#b45309">Nacos</text>
+  <text x="120" y="605" font-size="17" fill="#92400e">服务注册与发现</text>
+
+  <!-- MySQL -->
+  <rect x="760" y="520" width="700" height="140" rx="16" fill="#f0fdf4" stroke="#86efac" stroke-width="1.8"/>
+  <rect x="760" y="520" width="8" height="140" rx="4" fill="#22c55e"/>
+  <text x="800" y="565" font-size="28" font-weight="700" fill="#15803d">MySQL</text>
+  <text x="800" y="605" font-size="17" fill="#166534">三个独立库</text>
+
+  <text x="80" y="730" font-size="16" fill="#475569">一句话：服务按名字调用，Nacos 提供可用实例。</text>
+</svg>
