@@ -1,0 +1,63 @@
+# 异步消息设计
+
+## 一、业务场景
+
+商小淘的购买流程原本是同步调用：`purchase-service` 调 `product-service` 完成下单后直接返回。交易成功后还需要通知买家、记录交易事件，这些动作不应阻塞购买响应。本周把“交易通知”拆成异步事件：
+
+```text
+买家 → purchase-service POST /api/purchases
+     → Feign 调 product-service 完成购买（商品变为 SOLD）
+     → 发布 purchase.completed 事件到 RabbitMQ
+     → notification-service 消费事件，生成站内通知
+     → GET /api/notifications/{userId} 可查询到异步结果
+```
+
+## 二、事件定义
+
+| 项目 | 值 |
+| --- | --- |
+| 事件名称 | `purchase.completed` |
+| 生产者服务 | `purchase-service` |
+| 消费者服务 | `notification-service` |
+| Exchange | `shangxiaotao.purchase`（topic，durable） |
+| Routing Key | `purchase.completed` |
+| Queue | `shangxiaotao.purchase.notification`（durable） |
+| 死信 Exchange | `shangxiaotao.purchase.dlx` |
+| 死信 Queue | `shangxiaotao.purchase.notification.dlq` |
+
+消费失败时 Spring AMQP 重试 3 次（间隔 1s、2s、4s），仍失败则拒绝入队，消息进入死信队列，避免静默丢失。
+
+## 三、消息 JSON 示例
+
+```json
+{
+  "eventId": "b2f1c1d0-6f4a-4a9e-9f1e-2f3a4b5c6d7e",
+  "eventType": "purchase.completed",
+  "productId": 12,
+  "productTitle": "考研数学复习全书（九成新）",
+  "buyerId": 2,
+  "sellerId": 1,
+  "price": 45.00,
+  "status": "SOLD",
+  "occurredAt": "2026-12-03T10:15:30.123456Z"
+}
+```
+
+消息使用 `application/json` 内容类型，生产者直接用 Jackson 序列化，消费者按 JSON 解析，不依赖 Java 序列化和类名头。
+
+## 四、代码位置
+
+| 角色 | 文件 |
+| --- | --- |
+| 拓扑声明 | `services/purchase-service/src/main/java/com/zjgsu/jby/config/RabbitConfig.java`、`services/notification-service/src/main/java/com/zjgsu/jby/notification/config/RabbitConfig.java` |
+| 生产者 | `services/purchase-service/src/main/java/com/zjgsu/jby/messaging/PurchaseEventPublisher.java` |
+| 发送时机 | `services/purchase-service/src/main/java/com/zjgsu/jby/PurchaseService.java` |
+| 消费者 | `services/notification-service/src/main/java/com/zjgsu/jby/notification/listener/PurchaseCompletedListener.java` |
+| 通知存储与查询 | `services/notification-service/src/main/java/com/zjgsu/jby/notification/store/NotificationStore.java`、`controller/NotificationController.java` |
+
+## 五、可靠性取舍
+
+- 生产者发送失败只记录错误日志，不影响购买结果；购买已成功时不能因为通知失败回滚。
+- 消费者处理失败会重试并进入死信队列，可通过 RabbitMQ 管理界面观察。
+- 通知当前存内存，重启后清空；正式环境应落库并做幂等（按 `eventId` 去重）。
+- 事件只包含交易必要字段，不携带学号、密码等敏感信息。

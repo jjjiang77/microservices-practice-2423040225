@@ -15,7 +15,7 @@ spring:
     gateway:
       server:
         webflux:
-          # 三条业务路由，目标均为 Nacos 服务名，由 LoadBalancer 选择实例。
+          # 四条业务路由，目标均为 Nacos 服务名，由 LoadBalancer 选择实例。
           routes:
             - id: user-service
               uri: lb://user-service
@@ -29,6 +29,10 @@ spring:
               uri: lb://purchase-service
               predicates:
                 - Path=/api/purchases/**
+            - id: notification-service
+              uri: lb://notification-service
+              predicates:
+                - Path=/api/notifications/**
 
 app:
   security:

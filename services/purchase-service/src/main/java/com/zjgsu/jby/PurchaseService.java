@@ -1,8 +1,11 @@
 package com.zjgsu.jby;
 
 import com.zjgsu.jby.config.AppSettings;
+import com.zjgsu.jby.messaging.PurchaseEventPublisher;
 import feign.FeignException;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
@@ -11,16 +14,21 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * 购买业务：通过 OpenFeign 调用商品服务完成跨服务购买，并把远程错误映射为清晰的 HTTP 状态。
+ * 购买成功后发布 purchase.completed 事件，通知下游异步处理。
  */
 @Service
 public class PurchaseService {
 
+    private static final Logger log = LoggerFactory.getLogger(PurchaseService.class);
+
     private final ProductClient products;
     private final AppSettings settings;
+    private final PurchaseEventPublisher events;
 
-    public PurchaseService(ProductClient products, AppSettings settings) {
+    public PurchaseService(ProductClient products, AppSettings settings, PurchaseEventPublisher events) {
         this.products = products;
         this.settings = settings;
+        this.events = events;
     }
 
     public ResponseEntity<Map<String, Object>> purchase(Long productId, Long buyerId) {
@@ -30,7 +38,16 @@ public class PurchaseService {
         }
         try {
             var response = products.purchase(productId, new ProductClient.Buyer(buyerId));
-            return ResponseEntity.status(response.getStatusCode()).body(response.getBody());
+            Map<String, Object> body = response.getBody();
+            if (response.getStatusCode().is2xxSuccessful() && body != null) {
+                try {
+                    // 事件发送失败不影响购买结果，只记录错误，由消息重试/补偿机制处理。
+                    events.publishPurchaseCompleted(productId, buyerId, body);
+                } catch (RuntimeException ex) {
+                    log.error("发送 purchase.completed 事件失败: productId={}, buyerId={}", productId, buyerId, ex);
+                }
+            }
+            return ResponseEntity.status(response.getStatusCode()).body(body);
         } catch (FeignException.NotFound ex) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "商品或买家不存在", ex);
         } catch (FeignException ex) {

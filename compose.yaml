@@ -45,6 +45,26 @@ services:
       retries: 30
       start_period: 30s
     networks: [shangxiaotao]
+
+  # ---- RabbitMQ：购买完成事件的 Broker，管理界面 15672 仅本机可访问 ----
+  rabbitmq:
+    image: rabbitmq:4.3.6-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-shangxiaotao}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?请在 .env 中设置 RABBITMQ_PASSWORD}
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 20s
+    networks: [shangxiaotao]
+
   # 三个独立 MySQL 实例，各自一个库、一个数据卷、一套健康检查。
   # 旧 mysql-data 卷不再挂载，保留在磁盘上便于回滚；不要执行 docker volume rm mysql-data。
   mysql-user:
@@ -175,6 +195,8 @@ services:
         condition: service_healthy
       product-service:
         condition: service_started
+      rabbitmq:
+        condition: service_healthy
     environment:
       DB_URL: jdbc:mysql://mysql-purchase:3306/shangxiaotao_purchase?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
       DB_USERNAME: shangxiaotao_purchase
@@ -186,8 +208,35 @@ services:
       APP_ENV: ${APP_ENV:-dev}
       NACOS_CONFIG_NAMESPACE: ${NACOS_CONFIG_NAMESPACE:-dev}
       NACOS_CONFIG_GROUP: ${NACOS_CONFIG_GROUP:-SHANGXIAOTAO_GROUP}
+      # 购买成功后向 RabbitMQ 发布 purchase.completed 事件
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-shangxiaotao}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?请在 .env 中设置 RABBITMQ_PASSWORD}
     ports:
       - "127.0.0.1:8083:8083"
+    networks: [shangxiaotao]
+
+  # ---- 通知服务：消费 purchase.completed 事件，提供通知查询接口 ----
+  notification-service:
+    build:
+      context: ./services/notification-service
+    image: notification-service:week11
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-shangxiaotao}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?请在 .env 中设置 RABBITMQ_PASSWORD}
+      NACOS_SERVER_ADDR: nacos:8848
+      NACOS_USERNAME: ${NACOS_USERNAME:-nacos}
+      NACOS_PASSWORD: ${NACOS_PASSWORD:?设置 Nacos 初始化后的密码}
+    ports:
+      - "127.0.0.1:8084:8084"
     networks: [shangxiaotao]
 
   # ---- API 网关：统一对外入口 8080，负责路由、JWT 校验与身份头注入 ----
@@ -204,6 +253,8 @@ services:
         condition: service_started
       purchase-service:
         condition: service_started
+      notification-service:
+        condition: service_started
     environment:
       NACOS_SERVER_ADDR: nacos:8848
       NACOS_USERNAME: ${NACOS_USERNAME:-nacos}
@@ -218,6 +269,7 @@ services:
 volumes:
   nacos-data:
   nacos-logs:
+  rabbitmq-data:
   mysql-user-data:
   mysql-product-data:
   mysql-purchase-data:
