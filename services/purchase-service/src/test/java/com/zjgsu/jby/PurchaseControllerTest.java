@@ -1,5 +1,7 @@
 package com.zjgsu.jby;
 
+import com.zjgsu.jby.controller.PurchaseController;
+import com.zjgsu.jby.service.PurchaseService;
 import com.zjgsu.jby.config.AppSettings;
 import com.zjgsu.jby.messaging.PurchaseEventPublisher;
 import feign.FeignException;
@@ -13,7 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.*;
 
 class PurchaseControllerTest {
     private final PurchaseController.Request request = new PurchaseController.Request(1L, 2L);
@@ -26,6 +28,16 @@ class PurchaseControllerTest {
         var controller = new PurchaseController(
                 new PurchaseService((id, buyer) -> ResponseEntity.ok(Map.of("status", "SOLD")), settings, events));
         assertEquals("SOLD", controller.purchase(request).getBody().get("status"));
+        verify(events).publishPurchaseCompleted(1L, 2L, Map.of("status", "SOLD"));
+    }
+
+    @Test
+    void notificationFailureDoesNotUndoPurchase() {
+        doThrow(new IllegalStateException("broker offline")).when(events)
+                .publishPurchaseCompleted(anyLong(), anyLong(), anyMap());
+        var service = new PurchaseService((id, buyer) ->
+                ResponseEntity.ok(Map.of("status", "SOLD")), settings, events);
+        assertEquals("SOLD", service.purchase(1L, 2L).getBody().get("status"));
     }
 
     @Test
@@ -38,5 +50,6 @@ class PurchaseControllerTest {
                 new PurchaseService((id, buyer) -> { throw failure; }, settings, events));
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE,
                 assertThrows(ResponseStatusException.class, () -> controller.purchase(request)).getStatusCode());
+        verifyNoInteractions(events);
     }
 }

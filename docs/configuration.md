@@ -83,7 +83,7 @@ APP_ENV=test NACOS_CONFIG_NAMESPACE=test docker compose up -d --build
 每个服务暴露只读端点（只含非敏感字段）：
 
 ```bash
-curl -s http://127.0.0.1:18081/actuator/appconfig | jq
+curl -s http://127.0.0.1:8082/actuator/appconfig | jq
 curl -s http://127.0.0.1:8083/actuator/appconfig | jq
 curl -s http://127.0.0.1:8081/actuator/appconfig | jq
 ```

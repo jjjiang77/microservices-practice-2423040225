@@ -5,7 +5,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 
 user_url=${USER_URL:-http://127.0.0.1:8081}
-product_url=${PRODUCT_URL:-http://127.0.0.1:18081}
+product_url=${PRODUCT_URL:-http://127.0.0.1:8082}
 purchase_url=${PURCHASE_URL:-http://127.0.0.1:8083}
 notify_url=${NOTIFY_URL:-http://127.0.0.1:8084}
 rabbit_api=${RABBITMQ_API:-http://127.0.0.1:15672}

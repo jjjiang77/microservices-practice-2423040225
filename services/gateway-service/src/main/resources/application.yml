@@ -15,20 +15,48 @@ spring:
     gateway:
       server:
         webflux:
-          # 四条业务路由，目标均为 Nacos 服务名，由 LoadBalancer 选择实例。
+          # 业务路由和只读健康检查，目标均为 Nacos 服务名，由 LoadBalancer 选择实例。
           routes:
+            - id: user-health
+              uri: lb://user-service
+              predicates:
+                - Path=/demo/health/user
+                - Method=GET
+              filters:
+                - SetPath=/actuator/health
             - id: user-service
               uri: lb://user-service
               predicates:
                 - Path=/api/users/**,/api/auth/**,/api/admin/**
+            - id: product-health
+              uri: lb://product-service
+              predicates:
+                - Path=/demo/health/product
+                - Method=GET
+              filters:
+                - SetPath=/actuator/health
             - id: product-service
               uri: lb://product-service
               predicates:
                 - Path=/api/products/**
+            - id: purchase-health
+              uri: lb://purchase-service
+              predicates:
+                - Path=/demo/health/purchase
+                - Method=GET
+              filters:
+                - SetPath=/actuator/health
             - id: purchase-service
               uri: lb://purchase-service
               predicates:
                 - Path=/api/purchases/**
+            - id: notification-health
+              uri: lb://notification-service
+              predicates:
+                - Path=/demo/health/notification
+                - Method=GET
+              filters:
+                - SetPath=/actuator/health
             - id: notification-service
               uri: lb://notification-service
               predicates:

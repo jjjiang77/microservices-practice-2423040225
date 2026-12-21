@@ -1,31 +1,109 @@
 #!/usr/bin/env bash
+# 默认验证四笔购买。--failure 额外停掉两个商品实例，再检查同一件商品。
 set -euo pipefail
 cd "$(dirname "$0")/.."
-
-user_url=${USER_URL:-http://127.0.0.1:8081}
-product_url=${PRODUCT_URL:-http://127.0.0.1:18081}
-purchase_url=${PURCHASE_URL:-http://127.0.0.1:8083}
+gateway=${GATEWAY_URL:-http://127.0.0.1:18088}
 suffix="$(date +%s)$RANDOM"
-post() { curl -fsS --max-time 12 -H 'Content-Type: application/json' -d "$2" "$1"; }
-seller=$(post "$user_url/api/users" "{\"studentId\":\"S$suffix\",\"nickname\":\"week08 seller\",\"password\":\"E2ePass123\"}" | jq -er .id)
-buyer=$(post "$user_url/api/users" "{\"studentId\":\"B$suffix\",\"nickname\":\"week08 buyer\",\"password\":\"E2ePass123\"}" | jq -er .id)
-for i in 1 2 3 4; do
-  product=$(post "$product_url/api/products" "{\"title\":\"Week 08 $suffix-$i\",\"price\":10,\"category\":\"TEXTBOOK\",\"conditionLevel\":\"GOOD\",\"sellerId\":$seller}" | jq -er .id)
-  post "$product_url/api/products/$product/approve" '{}' >/dev/null
-  printf 'POST /api/purchases productId=%s\n' "$product"
-  post "$purchase_url/api/purchases" "{\"productId\":$product,\"buyerId\":$buyer}" |
-    jq -ec --argjson id "$product" 'select(.id == $id and .status == "SOLD") | {id, status}'
-done
+password="Demo-$suffix"
+token=""
+restore=0
 
-if [[ ${VERIFY_FAILURE:-0} == 1 ]]; then
-  failed_product=$(post "$product_url/api/products" "{\"title\":\"Week 08 failure $suffix\",\"price\":10,\"category\":\"TEXTBOOK\",\"conditionLevel\":\"GOOD\",\"sellerId\":$seller}" | jq -er .id)
-  post "$product_url/api/products/$failed_product/approve" '{}' >/dev/null
-  body=$(mktemp)
-  trap 'rm -f "$body"; docker compose start product-service product-service-replica >/dev/null' EXIT
+cleanup() {
+  local result=$?
+  if [[ $restore == 1 ]]; then
+    echo "恢复两个商品实例…"
+    docker compose start product-service product-service-replica
+  fi
+  exit "$result"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+api() {
+  local path=$1
+  local args=(-fsS --max-time 15 -H 'Content-Type: application/json')
+  if [[ -n $token ]]; then args+=(-H "Authorization: Bearer $token"); fi
+  if [[ $# == 2 ]]; then args+=(-d "$2"); fi
+  curl "${args[@]}" "$gateway/api/$path"
+}
+
+login() {
+  local credentials="{\"studentId\":\"$1$suffix\",\"password\":\"$password\"}"
+  api users "$(jq -c --arg name "测试$1" '. + {nickname:$name}' <<<"$credentials")" >/dev/null
+  api auth/login "$credentials"
+}
+
+publish() {
+  local id
+  id=$(api products "{\"title\":\"Week08-$suffix-$1\",\"price\":10,\"category\":\"TEXTBOOK\",\"conditionLevel\":\"GOOD\",\"sellerId\":$seller}" | jq -er .id)
+  api "products/$id/approve" '{}' | jq -er 'select(.status=="ON_SALE") | .id'
+}
+
+buy() {
+  api purchases "{\"productId\":$1,\"buyerId\":$buyer}" |
+    jq -ec --argjson id "$1" 'select(.id==$id and .status=="SOLD") | {id,status}'
+}
+
+# 商品应用停机时仍能直接读取 MySQL。比较整行，避免只看 HTTP 状态码。
+snapshot() {
+  [[ $id =~ ^[0-9]+$ ]] || return 1
+  docker compose exec -T mysql-product sh -c '
+    MYSQL_PWD="$DB_PASSWORD" mysql -u "$DB_NAME" "$MYSQL_DATABASE" -BN -e "$1"
+  ' sh "SELECT * FROM t_product WHERE id=$id AND status='ON_SALE'"
+}
+
+check_status() {
+  api "products/$id" | jq -e --argjson id "$id" --arg status "$1" 'select(.id==$id and .status==$status)' >/dev/null
+}
+
+failure_test() {
+  local id before code
+  for service in product-service product-service-replica; do
+    docker compose ps --status running --services | grep -Fxq "$service" || {
+      echo "请先启动两个商品实例"; return 1
+    }
+  done
+  token=$seller_token
+  id=$(publish failure)
+  token=$buyer_token
+  check_status ON_SALE
+  before=$(snapshot)
+  [[ -n $before ]]
+  echo "商品 $id 在售，已记录数据库快照"
+  restore=1
   docker compose stop product-service product-service-replica
-  status=$(curl -sS --max-time 15 -o "$body" -w '%{http_code}' -H 'Content-Type: application/json' \
-    -d "{\"productId\":$failed_product,\"buyerId\":$buyer}" "$purchase_url/api/purchases")
-  printf 'Both product instances stopped: HTTP %s\n' "$status"
-  jq -c '{status, error}' "$body"
-  test "$status" = 503
-fi
+  code=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' \
+    -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+    -d "{\"productId\":$id,\"buyerId\":$buyer}" "$gateway/api/purchases")
+  echo "停机后购买返回 HTTP $code"
+  [[ $code == 503 ]]
+  [[ $(snapshot) == "$before" ]]
+  echo "停机期间商品 $id 整行未变化"
+  docker compose start product-service product-service-replica
+  restore=0
+  # 只重试查询，避免重复提交购买。
+  local deadline=$((SECONDS+120))
+  until check_status ON_SALE 2>/dev/null; do
+    if (( SECONDS >= deadline )); then echo "等待恢复超时"; return 1; fi
+    sleep 2
+  done
+  [[ $(snapshot) == "$before" ]]
+  echo "恢复后读回同一商品 ${id}，仍在售"
+  buy "$id"
+  check_status SOLD
+  echo "购买成功，重新查询确认商品 $id 已售出"
+}
+
+seller_login=$(login S)
+buyer_login=$(login B)
+seller=$(jq -er .userId <<<"$seller_login")
+buyer=$(jq -er .userId <<<"$buyer_login")
+seller_token=$(jq -er .accessToken <<<"$seller_login")
+buyer_token=$(jq -er .accessToken <<<"$buyer_login")
+for i in 1 2 3 4; do
+  token=$seller_token
+  product=$(publish "$i")
+  token=$buyer_token
+  buy "$product"
+done
+if [[ ${1:-} == --failure || ${VERIFY_FAILURE:-0} == 1 ]]; then failure_test; fi

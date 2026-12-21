@@ -53,7 +53,8 @@ public class ProductController {
 
     /** 商品详情 */
     @GetMapping("/{id}")
-    public ProductResponse getById(@PathVariable Long id) {
+    public ProductResponse getById(@PathVariable Long id, jakarta.servlet.http.HttpServletResponse response) {
+        response.setHeader("X-Product-Instance", System.getenv().getOrDefault("HOSTNAME", "local"));
         return productService.getById(id);
     }
 

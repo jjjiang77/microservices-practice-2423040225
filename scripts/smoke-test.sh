@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# 默认检查 Nacos、网关与三个业务服务。
+# 默认检查 Nacos、网关与四个业务服务。
 # HEALTH_URLS 可覆盖，格式为空格分隔的“名称=地址”。
 check() {
   local label="$1" url="$2"
@@ -26,7 +26,7 @@ check_health() {
 
 check 'Nacos console' "${NACOS_CONSOLE_URL:-http://127.0.0.1:18080/}"
 
-health_checks=${HEALTH_URLS:-"gateway=http://127.0.0.1:8080/actuator/health product=http://127.0.0.1:18081/actuator/health user=http://127.0.0.1:8081/actuator/health purchase=http://127.0.0.1:8083/actuator/health"}
+health_checks=${HEALTH_URLS:-"gateway=http://127.0.0.1:18088/actuator/health product=http://127.0.0.1:8082/actuator/health user=http://127.0.0.1:8081/actuator/health purchase=http://127.0.0.1:8083/actuator/health notification=http://127.0.0.1:8084/actuator/health"}
 for entry in $health_checks; do
   check_health "${entry%%=*}" "${entry#*=}"
 done

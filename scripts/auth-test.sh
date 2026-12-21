@@ -8,7 +8,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-gateway_url=${GATEWAY_URL:-http://127.0.0.1:8080}
+gateway_url=${GATEWAY_URL:-http://127.0.0.1:18088}
 user_direct_url=${USER_DIRECT_URL:-http://127.0.0.1:8081}
 student_id=${STUDENT_ID:-2423040225}
 student_password=${STUDENT_PASSWORD:-Student@123}
@@ -63,7 +63,7 @@ check '未登录访问 /api/users/1' 401 "$status"
 student_token=$(login "$student_id" "$student_password")
 if [[ -n "$student_token" && "$(awk -F. '{print NF}' <<<"$student_token")" == 3 ]]; then
   pass=$((pass + 1))
-  printf 'PASS  %-44s 已获取 JWT（%s...）\n' '学生登录签发 JWT' "${student_token:0:24}"
+  printf 'PASS  %-44s 已获取 JWT\n' '学生登录签发 JWT'
   printf '      角色: %s\n' "$(jq -r '.role // "?"' "$body")"
 else
   fail=$((fail + 1))

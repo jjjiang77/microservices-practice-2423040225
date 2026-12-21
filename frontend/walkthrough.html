@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>商小淘 · 交易演示</title>
+<style>
+*{box-sizing:border-box}body{margin:5vh auto;padding:0 4%;max-width:1260px;background:#f4f5ef;color:#143b36;font:16px/1.6 system-ui}
+header,section{display:flex;justify-content:space-between;align-items:center;gap:16px}header{border-bottom:1px solid #ccd7ce;padding-bottom:18px}b{font-size:23px}
+main{display:grid;grid-template-columns: 4fr 5fr;gap:24px}article,aside{background:white;padding:26px;border-radius:20px;min-width:0}
+h1{font-size:clamp(28px,4vw,46px);margin:30px 0 0}p{margin:6px 0 24px;color:#53736a}
+button{display:block;width:100%;text-align:left;margin:9px 0;border:0;border-radius:10px;color:inherit;padding:14px;background:#e5f0ea;font:inherit;cursor:pointer}
+button:disabled{opacity:.42;cursor:default}button:enabled:hover,button.next{background:#086859;color:white}
+aside{background:#113932;color:#e6fff5;max-height:680px;overflow:auto}summary{cursor:pointer;padding:12px 0;font:14px/1.6 monospace}details{border-bottom:1px solid #33554f}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#b9edcd;font-size:14px}
+output{color:#974213;display:block;margin-top:15px}small{color:#647872}#hits{font:14px/2 monospace}strong{background:#e5f398;color:#204039;border-radius:20px;padding:4px 12px}
+@media(max-width:760px){main{grid-template-columns:1fr}}
+</style>
+<header><b>商小淘　/　校园二手</b><span>Gateway　·　18088</span></header>
+<h1>一本教材的交易过程</h1>
+<p>卖家发布 → 审核上架 → 买家下单 → 异步通知</p>
+<main><article>
+<section><b>微服务开发教材</b><strong id="state">未发布</strong></section>
+<p>¥ 28.00　·　品相良好</p>
+<div id="steps"></div>
+<button id="reads" disabled>↻　连续查询 6 次，查看商品副本</button>
+<div id="hits"></div>
+<output id="note" aria-live="polite">开始后会创建两个测试账号和一件真实测试商品。</output>
+<small>刷新页面可开始新一轮，已有数据保留。</small>
+</article><aside><section><b>请求记录</b>最新在上</section>
+<div id="log">点击左侧步骤，展开查看请求和响应。</div></aside></main>
+<script src="demo.js"></script>
+</html>

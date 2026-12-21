@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>商小淘 · 校园闲置市场</title>
+<link rel="stylesheet" href="market.css?v=review1">
+<header><nav>
+<button id="brand" title="双击切换答辩模式"><svg viewBox="0 0 32 32" width="30" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#1261ce"/><path d="M7 12h18l-1 12H8zM12 13V9a4 4 0 0 1 8 0v4m-8 4q4 6 8 0" stroke="white" stroke-width="2" fill="none" stroke-linejoin="round"/></svg>商小淘</button>
+<button data-view="market">逛逛</button><button data-view="inbox">消息</button><button data-view="mine">我的</button>
+<button id="review">答辩回放</button><button class="primary" id="post">＋ 发布</button>
+</nav></header>
+<div id="layout"><main id="main"></main></div>
+<dialog id="panel" aria-label="答辩回放">
+<div class="bar"><strong>商小淘　/　答辩回放</strong>
+<button id="health">检查服务</button><button id="probe">连查商品 6 次</button>
+<button id="clear">清空记录</button><button class="primary" id="close">返回市场　Esc</button></div>
+<div class="reviewGrid">
+<div class="rail"><h3>操作顺序</h3><div id="history"></div></div>
+<div id="stream"><h1>交易过程</h1><p id="summary"></p>
+<p>请求与响应来自浏览器，密码和令牌已隐藏。代码按正常业务流程列出，实际执行可能提前结束，异步通知需在消息页确认。</p>
+<div id="stats"></div><div id="record"></div></div>
+</div></dialog>
+<footer>商小淘　·　校园当面交易 <button id="toggle" title="Shift + D" aria-label="切换答辩模式">〈 / 〉</button></footer>
+<dialog id="sheet"></dialog><output hidden id="toast" role="status"></output>
+<script type="module" src="market.js?v=reset2"></script>
+</html>

@@ -5,7 +5,7 @@
 商小淘的购买流程原本是同步调用：`purchase-service` 调 `product-service` 完成下单后直接返回。交易成功后还需要通知买家、记录交易事件，这些动作不应阻塞购买响应。本周把“交易通知”拆成异步事件：
 
 ```text
-买家 → purchase-service POST /api/purchases
+买家 → gateway-service → purchase-service POST /api/purchases
      → Feign 调 product-service 完成购买（商品变为 SOLD）
      → 发布 purchase.completed 事件到 RabbitMQ
      → notification-service 消费事件，生成站内通知
@@ -51,7 +51,7 @@
 | --- | --- |
 | 拓扑声明 | `services/purchase-service/src/main/java/com/zjgsu/jby/config/RabbitConfig.java`、`services/notification-service/src/main/java/com/zjgsu/jby/notification/config/RabbitConfig.java` |
 | 生产者 | `services/purchase-service/src/main/java/com/zjgsu/jby/messaging/PurchaseEventPublisher.java` |
-| 发送时机 | `services/purchase-service/src/main/java/com/zjgsu/jby/PurchaseService.java` |
+| 发送时机 | `services/purchase-service/src/main/java/com/zjgsu/jby/service/PurchaseService.java` |
 | 消费者 | `services/notification-service/src/main/java/com/zjgsu/jby/notification/listener/PurchaseCompletedListener.java` |
 | 通知存储与查询 | `services/notification-service/src/main/java/com/zjgsu/jby/notification/store/NotificationStore.java`、`controller/NotificationController.java` |
 

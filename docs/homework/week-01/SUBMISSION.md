@@ -1,3 +1,5 @@
+> 历史提交草稿。实际留存的两张截图见[第一周作业](index.md)。
+
 # 作业 01 提交材料：开发环境与个人仓库
 
 **课程**：微服务开发
@@ -22,7 +24,7 @@
 
 > 在仓库目录下执行 `git log --oneline --graph` 后截屏，证明至少有 2 次提交记录。
 
-![git log --oneline --graph](screenshots/git-log.png)
+
 
 ---
 
@@ -32,23 +34,23 @@
 
 > 命令：`java --version`
 
-![java 版本检查](screenshots/java-version.png)
+
 
 ### 3.2 Maven
 
 > 命令：`mvn --version`
 
-![maven 版本检查](screenshots/mvn-version.png)
+
 
 ### 3.3 Docker
 
 > 命令：`docker version`
 
-![docker 版本检查](screenshots/docker-version.png)
+
 
 > 命令：`docker compose version`
 
-![docker compose 版本检查](screenshots/docker-compose-version.png)
+
 
 > ⚠️ 如 Docker 暂时无法安装成功，需在 `docs/homework/week-01/index.md` 的「问题记录」中说明原因、系统版本和解决计划。
 

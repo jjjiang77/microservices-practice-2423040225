@@ -1,6 +1,6 @@
-package com.zjgsu.jby.service;
+package com.zjgsu.jby.client;
 
-import java.util.Map;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.http.HttpEntity;
@@ -35,14 +35,18 @@ public class UserClient {
         return instances.get(0).getUri().toString() + "/api/users/" + id;
     }
 
-    public Map<String, Object> findById(Long id) {
+    // 只读取交易需要的字段，用户服务仍负责保管完整资料。
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record UserInfo(Long id, String nickname, int creditScore) {}
+
+    public UserInfo findById(Long id) {
         String url = address(id);
         // 用户服务要求内部密钥，服务间直连也需携带，避免匿名访问用户资料。
         HttpHeaders headers = new HttpHeaders();
         headers.set("X-Gateway-Secret", gatewaySecret);
         try {
             // 得到地址后直接向用户服务发送 HTTP 请求，读取用户资料。
-            return rest.exchange(url, HttpMethod.GET, new HttpEntity<>(headers), Map.class).getBody();
+            return rest.exchange(url, HttpMethod.GET, new HttpEntity<>(headers), UserInfo.class).getBody();
             // 资源不存在与依赖调用失败分别返回 404 和 503。
         } catch (HttpClientErrorException.NotFound ex) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "依赖资源不存在", ex);

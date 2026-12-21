@@ -30,7 +30,7 @@ gateway-service ── lb://product-service ──▶ Nacos（PERSONAL_GROUP）
                        ┌────────────────────────┴────────────────────────┐
                        ▼                                                 ▼
               product-service                              product-service-replica
-              原容器 / 18081 调试端口                       第二容器 / 无重复宿主机端口
+              原容器 / 当周 18081（现 8082）                       第二容器 / 无重复宿主机端口
                        └────────────────────────┬────────────────────────┘
                                                 ▼
                          mysql-product / shangxiaotao_product / t_product
@@ -74,7 +74,11 @@ docker compose stop product-service-replica
 
 Nacos 中同一服务的两个健康实例：
 
-![Nacos 双实例](screenshots/03-nacos-two-instances.png)
+期末复验补图（非当周原图）。商品服务有两个健康实例，实际请求分配见下方访问日志。
+
+![期末复验 Nacos 服务列表](screenshots/final-nacos.png)
+
+![期末复验商品服务双实例详情](screenshots/final-nacos-detail.png)
 
 ## 三、扩容验证
 

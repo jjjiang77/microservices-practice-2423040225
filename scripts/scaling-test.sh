@@ -4,7 +4,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-gateway_url=${GATEWAY_URL:-http://127.0.0.1:8080}
+gateway_url=${GATEWAY_URL:-http://127.0.0.1:18088}
 compose=(docker compose)
 suffix="SC$(date +%s)$RANDOM"
 body=$(mktemp)
@@ -224,7 +224,7 @@ printf '\n[阶段4] 恢复原实例，随后缩容到单实例\n'
 "${compose[@]}" start product-service >/dev/null || fatal '无法恢复原实例'
 original_health=no
 for _ in $(seq 1 45); do
-  code=$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:18081/actuator/health 2>/dev/null || true)
+  code=$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:8082/actuator/health 2>/dev/null || true)
   if [[ "$code" == 200 ]]; then original_health=yes; break; fi
   sleep 2
 done

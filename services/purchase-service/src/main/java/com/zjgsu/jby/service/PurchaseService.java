@@ -1,5 +1,6 @@
-package com.zjgsu.jby;
+package com.zjgsu.jby.service;
 
+import com.zjgsu.jby.client.ProductClient;
 import com.zjgsu.jby.config.AppSettings;
 import com.zjgsu.jby.messaging.PurchaseEventPublisher;
 import feign.FeignException;
@@ -36,18 +37,18 @@ public class PurchaseService {
         if (!settings.isPurchaseEnabled()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "购买功能已通过配置中心关闭");
         }
+        // 先等商品服务确认成交，再通知买家。远程失败时不会发出通知。
+        var response = buyProduct(productId, buyerId);
+        var product = response.getBody();
+        if (response.getStatusCode().is2xxSuccessful() && product != null) {
+            notifyBuyer(productId, buyerId, product);
+        }
+        return ResponseEntity.status(response.getStatusCode()).body(product);
+    }
+
+    private ResponseEntity<Map<String, Object>> buyProduct(Long productId, Long buyerId) {
         try {
-            var response = products.purchase(productId, new ProductClient.Buyer(buyerId));
-            Map<String, Object> body = response.getBody();
-            if (response.getStatusCode().is2xxSuccessful() && body != null) {
-                try {
-                    // 事件发送失败不影响购买结果，只记录错误，由消息重试/补偿机制处理。
-                    events.publishPurchaseCompleted(productId, buyerId, body);
-                } catch (RuntimeException ex) {
-                    log.error("发送 purchase.completed 事件失败: productId={}, buyerId={}", productId, buyerId, ex);
-                }
-            }
-            return ResponseEntity.status(response.getStatusCode()).body(body);
+            return products.purchase(productId, new ProductClient.Buyer(buyerId));
         } catch (FeignException.NotFound ex) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "商品或买家不存在", ex);
         } catch (FeignException ex) {
@@ -56,6 +57,15 @@ public class PurchaseService {
             }
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "商品服务调用失败，请先查询购买结果", ex);
+        }
+    }
+
+    private void notifyBuyer(Long productId, Long buyerId, Map<String, Object> product) {
+        try {
+            events.publishPurchaseCompleted(productId, buyerId, product);
+        } catch (RuntimeException ex) {
+            // 商品库已提交。通知失败只记日志，不能让买家误以为需要重新购买。
+            log.error("购买通知发送失败 productId={}, buyerId={}", productId, buyerId, ex);
         }
     }
 }

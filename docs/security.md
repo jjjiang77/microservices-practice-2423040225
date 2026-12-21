@@ -45,7 +45,7 @@ JWT 中的 `role` 是唯一可信来源；网关不会读取客户端传入的 `
 | product-service | `/api/products/**` | `lb://product-service` | 需登录 |
 | purchase-service | `/api/purchases/**` | `lb://purchase-service` | 需登录 |
 
-网关端口 8080，健康检查 `GET /actuator/health`。业务服务仅绑定 `127.0.0.1` 供调试，对外只暴露网关。
+网关本机端口 18088，健康检查 `GET /actuator/health`。业务服务仅绑定 `127.0.0.1` 供调试，对外只暴露网关。
 
 ## 四、身份头防伪
 
