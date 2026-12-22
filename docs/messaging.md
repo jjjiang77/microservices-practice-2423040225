@@ -6,8 +6,8 @@
 
 ```text
 买家 → gateway-service → purchase-service POST /api/purchases
-     → Feign 调 product-service 完成购买（商品变为 SOLD）
-     → 发布 purchase.completed 事件到 RabbitMQ
+     → Feign 调 product-service 预留、取消或确认收货
+     → 沿用 purchase.completed 路由键发布三类事件到 RabbitMQ
      → notification-service 消费事件，生成站内通知
      → GET /api/notifications/{userId} 可查询到异步结果
 ```
@@ -16,7 +16,7 @@
 
 | 项目 | 值 |
 | --- | --- |
-| 事件名称 | `purchase.completed` |
+| 事件名称 | `purchase.created`、`purchase.cancelled`、`purchase.completed` |
 | 生产者服务 | `purchase-service` |
 | 消费者服务 | `notification-service` |
 | Exchange | `shangxiaotao.purchase`（topic，durable） |
@@ -38,7 +38,8 @@
   "buyerId": 2,
   "sellerId": 1,
   "price": 45.00,
-  "status": "SOLD",
+  "orderId": 1,
+  "status": "COMPLETED",
   "occurredAt": "2026-12-03T10:15:30.123456Z"
 }
 ```

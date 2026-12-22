@@ -1,6 +1,6 @@
 const el = id => document.getElementById(id)
 const batch = Date.now()
-let seller, buyer, product, step = 0
+let order, seller, buyer, product, step = 0
 const redact = (key, value) => /password|token|secret/i.test(key) ? '已隐藏' : value
 async function api(path, user, data) {
   const method = data ? 'POST' : 'GET'
@@ -47,12 +47,18 @@ const steps = [
     return '商品已上架。可以连续查询，观察两个副本。'
   }],
   ['买家下单',async()=>{
-    product = (await api('purchases',buyer,{productId:product.id,buyerId:buyer.userId})).body
-    return '购买请求已返回。下一步单独查询通知。'
+    order = (await api('purchases',buyer,{productId:product.id})).body
+    product = (await api('products/'+product.id,buyer)).body
+    return '已预留，请面交后确认。'
+  }],
+  ['确认收货',async()=>{
+    await api('purchases/'+order.id+'/confirm',buyer,{})
+    product = (await api('products/'+product.id,buyer)).body
+    return '已完成交易。'
   }],
   ['查询买家通知',async()=>{
     const list = (await api('notifications/'+buyer.userId,buyer)).body
-    if (!list.some(n=>n.productId===product.id)) throw Error('尚未收到本商品的通知，请稍后再查。')
+    if (!list.some(n=>n.orderId===order.id&&n.type==='PURCHASE_COMPLETED')) throw Error('尚未收到本商品的通知，请稍后再查。')
     return '已收到本商品的购买通知。可再次查询副本确认售出状态。'
   }]
 ]

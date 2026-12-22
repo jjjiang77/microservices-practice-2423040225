@@ -16,11 +16,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
  */
 public interface ProductRepository extends JpaRepository<Product, Long>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<Product> {
 
-    // 两个副本共享数据库。只有仍在售的商品才能被这条语句更新。
-    @Modifying(clearAutomatically = true)
-    @Query("update Product p set p.status = :sold, p.updatedAt = :now where p.id = :id and p.status = :available")
-    int markSold(@Param("id") Long id, @Param("available") ProductStatus available,
-                 @Param("sold") ProductStatus sold, @Param("now") java.time.LocalDateTime now);
+    // 两个副本锁定同一行，事务结束后另一个请求才能检查最新状态。
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Product p where p.id = :id")
+    java.util.Optional<Product> lockProduct(@Param("id") Long id);
 
     Page<Product> findByStatus(ProductStatus status, Pageable pageable);
 

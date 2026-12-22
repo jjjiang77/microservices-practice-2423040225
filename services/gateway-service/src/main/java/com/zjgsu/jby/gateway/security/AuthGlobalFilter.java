@@ -82,6 +82,7 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
         return request.mutate()
                 .headers(headers -> {
                     headers.remove(USER_ID_HEADER);
+                    headers.remove("X-Order-Key");
                     headers.remove(USER_ROLE_HEADER);
                     headers.remove(GATEWAY_SECRET_HEADER);
                 })

@@ -202,6 +202,7 @@ services:
       rabbitmq:
         condition: service_healthy
     environment:
+      GATEWAY_INTERNAL_SECRET: ${GATEWAY_INTERNAL_SECRET:?请设置内部密钥}
       DB_URL: jdbc:mysql://mysql-purchase:3306/shangxiaotao_purchase?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
       DB_USERNAME: shangxiaotao_purchase
       DB_PASSWORD: ${PURCHASE_DB_PASSWORD:-${MYSQL_PASSWORD:?请设置 MYSQL_PASSWORD}}

@@ -33,6 +33,11 @@ public class Product {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "order_id")
+    private Long orderId;
+    public Long getOrderId() { return orderId; }
+    public void setOrderId(Long id) { orderId = id; }
+
     @Column(name = "title", nullable = false, length = 60)
     private String title;
 

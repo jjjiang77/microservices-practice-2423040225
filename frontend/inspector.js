@@ -19,7 +19,12 @@ function describe(url,method,origin){
   if(url.includes('/auth/'))return flow('登录账号','auth','user','AuthService','AuthController','AuthService')
   if(url.includes('/users'))return flow('注册账号','auth','user','UserService.register','UserController','UserService.register')
   if(url.endsWith('/demo/reset'))return flow('重置演示商品','resetDemo','product','DemoResetController','DemoResetController','ProductRepository.resetSold')
-  if(url.includes('/purchases'))return flow('确认购买','detail','purchase','PurchaseService','PurchaseController','PurchaseService','ProductClient','ProductService','UserClient','UserService','ProductRepository','PurchaseEventPublisher','PurchaseCompletedListener')
+  if(!post&&url.includes('/purchases')){
+    const key=url.includes('/purchases/')?'PurchaseService.detail':'PurchaseService.list'
+    return flow('查询订单','orders','purchase',key,key)
+  }
+  if(url.includes('/purchases/'))return flow(url.endsWith('/confirm')?'确认收货':url.endsWith('/cancel')?'取消订单':'重试订单','orderDetail','purchase','PurchaseService.change','PurchaseService.change','ProductClient','ProductService','ProductRepository','PurchaseEventPublisher','PurchaseCompletedListener')
+  if(url.includes('/purchases'))return flow('确认购买','detail','purchase','PurchaseService','PurchaseController','PurchaseService','PurchaseService.change','ProductClient','ProductService','UserClient','UserService','ProductRepository','PurchaseEventPublisher','PurchaseCompletedListener')
   if(url.includes('/notifications'))return flow('查看交易消息','go','notification','NotificationController','NotificationController')
   if(url.endsWith('/approve'))return flow('审核上架','detail','product','ProductService.approve','ProductService.approve')
   if(post)return flow('发布商品','publish','product','ProductService.publish','ProductService.publish')
@@ -27,13 +32,14 @@ function describe(url,method,origin){
   return flow(origin==='probe'?'连查商品详情':'查看商品详情','openItem','product','ProductController','ProductController')
 }
 const notes={
+  'PurchaseService.change':'推进订单并通知','PurchaseService.list':'按买卖身份查询','PurchaseService.detail':'核对订单归属',orders:'我的订单',orderDetail:'面交操作',
   DemoResetController:'核对演示账号和轮次','ProductRepository.resetSold':'仅恢复指定的已售商品',
   AuthGlobalFilter:'公开接口放行与身份验证',AuthService:'核对密码并签发令牌',AuthController:'接收登录信息',
   UserController:'接收注册信息','UserService.register':'学号查重与密码哈希',UserService:'读取用户资料',
   ProductController:'返回商品和实例标识','ProductService.publish':'发布商品',load:'限定演示轮次',latestRound:'识别历史演示批次','ProductService.search':'筛选商品',
-  'ProductService.approve':'审核上架',PurchaseController:'接收购买请求',PurchaseService:'检查开关，成交后通知',
+  'ProductService.approve':'审核上架',PurchaseController:'接收购买请求',PurchaseService:'检查开关，保存订单快照',
   ProductClient:'按服务名调用商品服务',ProductService:'校验购买资格与在售状态',UserClient:'查询买家信用分',
-  ProductRepository:'仅将仍在售的商品改为已售',PurchaseEventPublisher:'发送成交事件',
+  ProductRepository:'锁定商品行，避免并发修改',PurchaseEventPublisher:'发送订单事件',
   PurchaseCompletedListener:'异步消费事件',NotificationController:'读取买家通知'
 }
 function add(parent,tag,text,cls){

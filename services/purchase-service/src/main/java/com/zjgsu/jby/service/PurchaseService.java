@@ -4,68 +4,95 @@ import com.zjgsu.jby.client.ProductClient;
 import com.zjgsu.jby.config.AppSettings;
 import com.zjgsu.jby.messaging.PurchaseEventPublisher;
 import feign.FeignException;
-import java.util.Map;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.HttpStatusCode;
-import org.springframework.http.ResponseEntity;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.*;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.*;
+import org.springframework.jdbc.core.simple.SimpleJdbcInsert;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import static org.springframework.http.HttpStatus.*;
 
-/**
- * 购买业务：通过 OpenFeign 调用商品服务完成跨服务购买，并把远程错误映射为清晰的 HTTP 状态。
- * 购买成功后发布 purchase.completed 事件，通知下游异步处理。
- */
 @Service
-public class PurchaseService {
+public record PurchaseService(ProductClient products, AppSettings settings, PurchaseEventPublisher events,
+                              JdbcTemplate db, @Value("${GATEWAY_INTERNAL_SECRET:}") String secret) {
+    public record Order(long id, long productId, long buyerId, long sellerId, String title,
+                        BigDecimal price, String status, LocalDateTime createdAt, LocalDateTime updatedAt) {}
+    private static final RowMapper<Order> ROW = new DataClassRowMapper<>(Order.class);
+    private static final String SELECT = "SELECT * FROM t_order WHERE status <> 'FAILED' AND ";
 
-    private static final Logger log = LoggerFactory.getLogger(PurchaseService.class);
-
-    private final ProductClient products;
-    private final AppSettings settings;
-    private final PurchaseEventPublisher events;
-
-    public PurchaseService(ProductClient products, AppSettings settings, PurchaseEventPublisher events) {
-        this.products = products;
-        this.settings = settings;
-        this.events = events;
+    public long verify(String key, long user) {
+        if (secret.isBlank() || !secret.equals(key) || user <= 0) throw new ResponseStatusException(FORBIDDEN);
+        return user;
     }
 
-    public ResponseEntity<Map<String, Object>> purchase(Long productId, Long buyerId) {
-        // 业务开关来自 Nacos 配置，修改后无需重启即可生效。
-        if (!settings.isPurchaseEnabled()) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "购买功能已通过配置中心关闭");
-        }
-        // 先等商品服务确认成交，再通知买家。远程失败时不会发出通知。
-        var response = buyProduct(productId, buyerId);
-        var product = response.getBody();
-        if (response.getStatusCode().is2xxSuccessful() && product != null) {
-            notifyBuyer(productId, buyerId, product);
-        }
-        return ResponseEntity.status(response.getStatusCode()).body(product);
+    public List<Order> list(long user, boolean selling) {
+        String owner = selling ? "seller_id" : "buyer_id";
+        return db.query(SELECT + owner + "=? ORDER BY id DESC", ROW, user);
     }
 
-    private ResponseEntity<Map<String, Object>> buyProduct(Long productId, Long buyerId) {
+    public Order detail(long id, long user) {
+        return db.query(SELECT + "id=? AND (buyer_id=? OR seller_id=?)", ROW, id, user, user)
+                .stream().findFirst().orElseThrow(() -> new ResponseStatusException(NOT_FOUND));
+    }
+
+    public Order purchase(long product, long buyer) {
+        if (!settings.isPurchaseEnabled()) throw new ResponseStatusException(SERVICE_UNAVAILABLE);
+        long id;
         try {
-            return products.purchase(productId, new ProductClient.Buyer(buyerId));
-        } catch (FeignException.NotFound ex) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "商品或买家不存在", ex);
+            var p = products.get(product);
+            if (p.sellerId() == buyer) throw new ResponseStatusException(CONFLICT);
+            // 先提交快照。数据库唯一约束保证一个商品只有一笔进行中的订单。
+            var fields = Map.of("product_id", product, "buyer_id", buyer, "seller_id", p.sellerId(),
+                    "title", p.title(), "price", p.price(), "status", "CREATING");
+            id = new SimpleJdbcInsert(db).withTableName("t_order").usingGeneratedKeyColumns("id")
+                    .usingColumns(fields.keySet().toArray(String[]::new)).executeAndReturnKey(fields).longValue();
+        } catch (DuplicateKeyException ex) {
+            throw new ResponseStatusException(CONFLICT, "商品已有订单");
         } catch (FeignException ex) {
-            if (ex.status() >= 400 && ex.status() < 500) {
-                throw new ResponseStatusException(HttpStatusCode.valueOf(ex.status()), "购买请求被拒绝", ex);
-            }
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "商品服务调用失败，请先查询购买结果", ex);
+            throw new ResponseStatusException(ex.status() == 404 ? NOT_FOUND : SERVICE_UNAVAILABLE);
         }
+        return change(id, buyer, "retry");
     }
 
-    private void notifyBuyer(Long productId, Long buyerId, Map<String, Object> product) {
-        try {
-            events.publishPurchaseCompleted(productId, buyerId, product);
-        } catch (RuntimeException ex) {
-            // 商品库已提交。通知失败只记日志，不能让买家误以为需要重新购买。
-            log.error("购买通知发送失败 productId={}, buyerId={}", productId, buyerId, ex);
+    public Order change(long id, long buyer, String action) {
+        Order order = detail(id, buyer);
+        if (order.buyerId() != buyer) throw new ResponseStatusException(FORBIDDEN);
+        // 确认和取消只能抢到其中一个。远程超时后只能重试原方向。
+        String stage = order.status();
+        if (!action.equals("retry")) {
+            stage = action.equals("confirm") ? "CONFIRMING" : "CANCELLING";
+            if (!move(id, "PENDING_HANDOVER", stage)) throw new ResponseStatusException(CONFLICT);
         }
+        String target, result;
+        switch (stage) {
+            case "CREATING" -> { target = "RESERVED"; result = "PENDING_HANDOVER"; }
+            case "CONFIRMING" -> { target = "SOLD"; result = "COMPLETED"; }
+            case "CANCELLING" -> { target = "ON_SALE"; result = "CANCELLED"; }
+            default -> throw new ResponseStatusException(CONFLICT);
+        }
+        try {
+            products.purchase(order.productId(), new ProductClient.Change(id, buyer, target), secret);
+        } catch (FeignException ex) {
+            if (stage.equals("CREATING") && Set.of(400,404,409,422).contains(ex.status())) {
+                move(id, stage, "FAILED");
+                throw new ResponseStatusException(CONFLICT);
+            }
+            throw new ResponseStatusException(SERVICE_UNAVAILABLE, "请在订单详情重试");
+        }
+        if (move(id, stage, result)) {
+            try {
+                events.publish(order, result);
+            } catch (RuntimeException ex) {
+                org.slf4j.LoggerFactory.getLogger(PurchaseService.class).error("订单通知失败 {}", id, ex);
+            }
+        }
+        return detail(id, buyer);
+    }
+
+    private boolean move(long id, String from, String to) {
+        return db.update("UPDATE t_order SET status=? WHERE id=? AND status=?", to, id, from) == 1;
     }
 }

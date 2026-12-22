@@ -10,15 +10,20 @@ sequenceDiagram
     participant Q as RabbitMQ
     B->>A: POST /api/purchases
     A->>P: 验签后转发 POST /api/purchases
+    P->>G: GET 商品快照
+    P->>P: 保存 CREATING 订单
     P->>G: OpenFeign POST /api/products/{id}/purchase
     G->>U: GET /api/users/{buyerId}
     G->>G: 校验商品状态并更新商品库
-    G-->>P: 商品 JSON，状态 SOLD
-    P->>Q: 尝试发布 purchase.completed
+    G-->>P: 商品状态 RESERVED
+    P->>P: 更新为 PENDING_HANDOVER
+    P->>Q: 尝试发布 purchase.created
     P-->>A: 返回结果
-    A-->>B: 商品状态
+    A-->>B: 订单详情
 ```
 
-购买服务接收商品编号与买家编号，商品服务维护商品状态。OpenFeign 以 `product-service` 为服务名，经 Spring Cloud LoadBalancer 选择实例。两个商品实例共享商品库，只有主实例映射宿主机端口 8082，容器内监听 8080。
+购买服务从请求体接收 productId，从可信网关头获取买家编号，商品服务维护商品状态。OpenFeign 以 `product-service` 为服务名，经 Spring Cloud LoadBalancer 选择实例。两个商品实例共享商品库，只有主实例映射宿主机端口 8082，容器内监听 8080。
 
-购买请求设置 3 秒连接超时与 5 秒读超时，商品服务不可用时返回 HTTP 503。写操作超时后，商品可能已更新但响应未送达。调用方应先查询商品状态，再决定是否重新提交。
+购买请求设置 3 秒连接超时与 5 秒读超时，商品服务不可用时返回 HTTP 503。写操作超时后，商品可能已更新但响应未送达。查询 GET /api/purchases（卖家加 ?selling=true），双方可查 GET /api/purchases/{id}。只有买家能 POST 同一路径下的 confirm、cancel 或 retry。
+
+确认走 CONFIRMING → COMPLETED，商品变 SOLD。取消走 CANCELLING → CANCELLED，商品回到 ON_SALE。三个中间状态均可在订单详情重试，商品服务按订单号和目标状态识别重复请求。若读取快照就失败，未创建订单，可重新下单。

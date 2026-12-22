@@ -14,7 +14,7 @@ import com.zjgsu.jby.exception.ResourceNotFoundException;
 import com.zjgsu.jby.repository.ProductRepository;
 import java.math.BigDecimal;
 import java.util.List;
-import java.time.LocalDateTime;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -32,7 +32,7 @@ public class ProductService {
 
     public static final BigDecimal MIN_PRICE = new BigDecimal("0.01");
     private static final List<ProductStatus> UNFINISHED_STATUSES =
-            List.of(ProductStatus.PENDING, ProductStatus.ON_SALE);
+            List.of(ProductStatus.PENDING, ProductStatus.ON_SALE, ProductStatus.RESERVED);
 
     private final ProductRepository productRepository;
     /** 微服务拆分：不再直接依赖 UserRepository，改用 HTTP 客户端 */
@@ -107,49 +107,41 @@ public class ProductService {
     }
 
     @Transactional
-    public ProductResponse approve(Long id) {
-        Product product = requireProduct(id);
-        requireStatus(product, ProductStatus.PENDING, "审核上架");
-        product.setStatus(ProductStatus.ON_SALE);
-        return ProductResponse.from(productRepository.save(product));
+    public ProductResponse changeListing(Long id, long seller, boolean approve) {
+        Product p = locked(id);
+        if (p.getSellerId() != seller) throw new BusinessRuleException("NOT_OWNER", "只能操作自己的商品");
+        requireStatus(p, approve ? ProductStatus.PENDING : ProductStatus.ON_SALE, "上架或下架");
+        p.setStatus(approve ? ProductStatus.ON_SALE : ProductStatus.OFF_SHELF);
+        return ProductResponse.from(p);
     }
 
+    // 仅购买服务调用。重试同一笔订单时，已经完成的操作直接返回。
     @Transactional
-    public ProductResponse purchase(Long productId, Long buyerId) {
-        Product product = requireProduct(productId);
-        // 跨服务调 user-service 查买家
-        UserClient.UserInfo buyer = requireUser(buyerId, "买家");
-
-        if (product.getSellerId().equals(buyerId)) {
-            throw new BusinessRuleException("SELF_PURCHASE_NOT_ALLOWED", "不能购买自己发布的商品");
+    public ProductResponse purchase(Long id, long orderId, long buyerId, ProductStatus target) {
+        Product p = locked(id);
+        boolean same = p.getOrderId() != null && p.getOrderId() == orderId;
+        if (same && p.getStatus() == target) return ProductResponse.from(p);
+        if (target == ProductStatus.RESERVED) {
+            requireStatus(p, ProductStatus.ON_SALE, "下单");
+            if (p.getOrderId() != null && orderId <= p.getOrderId())
+                throw new BusinessRuleException("STALE_ORDER", "订单已失效");
+            if (p.getSellerId() == buyerId)
+                throw new BusinessRuleException("SELF_PURCHASE_NOT_ALLOWED", "不能购买自己的商品");
+            if (requireUser(buyerId, "买家").creditScore() < settings.getMinCreditScore())
+                throw new BusinessRuleException("BUYER_CREDIT_TOO_LOW", "买家信用分不足");
+            p.setOrderId(orderId);
+        } else {
+            requireStatus(p, ProductStatus.RESERVED, "完成或取消");
+            if (!same || (target != ProductStatus.SOLD && target != ProductStatus.ON_SALE))
+                throw new BusinessRuleException("INVALID_ORDER", "订单与商品不匹配");
         }
-        if (product.getStatus() != ProductStatus.ON_SALE) {
-            throw new BusinessRuleException(
-                    "PRODUCT_NOT_ON_SALE", "商品当前状态为 " + product.getStatus() + "，不可购买");
-        }
-        int buyerCredit = buyer.creditScore();
-        int minCreditScore = settings.getMinCreditScore();
-        if (buyerCredit < minCreditScore) {
-            throw new BusinessRuleException(
-                    "BUYER_CREDIT_TOO_LOW",
-                    "买家信用分 " + buyerCredit + " 低于门槛 " + minCreditScore + "，暂不允许下单");
-        }
-
-        // 两个副本都可能读到在售，最终以数据库实际更新的行数为准。
-        var now = LocalDateTime.now();
-        int changed = productRepository.markSold(productId, ProductStatus.ON_SALE, ProductStatus.SOLD, now);
-        if (changed != 1) {
-            throw new BusinessRuleException("PRODUCT_NOT_ON_SALE", "商品已售出或已下架");
-        }
-        return ProductResponse.from(requireProduct(productId));
+        p.setStatus(target);
+        return ProductResponse.from(p);
     }
 
-    @Transactional
-    public ProductResponse takeOffShelf(Long id) {
-        Product product = requireProduct(id);
-        requireStatus(product, ProductStatus.ON_SALE, "下架");
-        product.setStatus(ProductStatus.OFF_SHELF);
-        return ProductResponse.from(productRepository.save(product));
+    private Product locked(Long id) {
+        return productRepository.lockProduct(id)
+                .orElseThrow(() -> new ResourceNotFoundException("商品不存在"));
     }
 
     private Product requireProduct(Long id) {

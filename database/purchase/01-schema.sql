@@ -1,6 +1,16 @@
-SET NAMES utf8mb4;
-
 USE shangxiaotao_purchase;
-
--- 购买服务目前只做请求转发，订单表在下一阶段引入。
--- 当前保留独立库和独立账号，用于验证服务与数据库的一对一隔离。
+CREATE TABLE IF NOT EXISTS t_order (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  product_id BIGINT NOT NULL,
+  buyer_id BIGINT NOT NULL,
+  seller_id BIGINT NOT NULL,
+  title VARCHAR(60) NOT NULL,
+  price DECIMAL(10,2) NOT NULL,
+  status VARCHAR(24) NOT NULL,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  -- 已结束的订单不占用商品，允许取消后再次下单。
+  active_product BIGINT GENERATED ALWAYS AS
+    (IF(status IN ('CANCELLED','COMPLETED','FAILED'),NULL,product_id)) STORED UNIQUE,
+  INDEX (buyer_id), INDEX (seller_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

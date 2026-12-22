@@ -45,18 +45,24 @@ public class PurchaseCompletedListener {
             String title = event.path("productTitle").asString("商品");
             Map<String, Object> notification = new LinkedHashMap<>();
             notification.put("notificationId", UUID.randomUUID().toString());
-            notification.put("type", "PURCHASE_COMPLETED");
+            String status = event.path("status").asString("COMPLETED");
+            notification.put("orderId", event.path("orderId").asLong());
+            notification.put("type", "PURCHASE_" + status);
             notification.put("eventId", event.path("eventId").asString(""));
             notification.put("productId", event.path("productId").asLong());
             notification.put("productTitle", title);
             notification.put("buyerId", buyerId);
             notification.put("sellerId", event.path("sellerId").asLong());
             notification.put("price", event.path("price").asDouble());
-            notification.put("message", "你购买的《" + title + "》已成交，请与卖家约定校内交割");
+            notification.put("message", "《" + title + "》" + switch (status) {
+                case "PENDING_HANDOVER" -> "已预留，请约定校内面交";
+                case "CANCELLED" -> "已取消，商品重新在售";
+                default -> "已确认收货，交易完成";
+            });
             notification.put("createdAt", Instant.now().toString());
             store.add(buyerId, notification);
 
-            log.info("消费 purchase.completed: eventId={}, productId={}, buyerId={}, sellerId={}",
+            log.info("消费订单事件: eventId={}, productId={}, buyerId={}, sellerId={}",
                     notification.get("eventId"), notification.get("productId"), buyerId,
                     notification.get("sellerId"));
         } catch (RuntimeException ex) {

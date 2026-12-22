@@ -7,11 +7,12 @@ targets = {
     'UserService.register':' register(', 'AuthController':' login(',
     'AuthGlobalFilter':' filter(', 'AuthService':' login(', 'UserController':' register(',
     'UserService':' getById(', 'ProductController':' getById(', 'ProductService':' purchase(',
-    'ProductRepository':' markSold(', 'UserClient':' findById(', 'ProductClient':' purchase(',
+    'ProductRepository':' lockProduct(', 'UserClient':' findById(', 'ProductClient':' purchase(',
+    'PurchaseService.change':'public Order change(', 'PurchaseService.detail':'public Order detail(', 'PurchaseService.list':'public List<Order> list(',
     'PurchaseController':' purchase(', 'PurchaseService':' purchase(',
-    'PurchaseEventPublisher':' publishPurchaseCompleted(', 'PurchaseCompletedListener':' onPurchaseCompleted(',
+    'PurchaseEventPublisher':' publish(', 'PurchaseCompletedListener':' onPurchaseCompleted(',
     'NotificationController':' byUser(', 'ProductService.publish':' publish(',
-    'ProductService.approve':' approve(', 'ProductService.search':' search('
+    'ProductService.approve':' changeListing(', 'ProductService.search':' search('
 }
 links={}
 for key, pattern in targets.items():
@@ -24,7 +25,7 @@ for name in ['user','product','purchase','notification']:
     for suffix in ['service','health']:
         target=name+'-'+suffix
         links[target]=[str(cfg.relative_to(root)),next(i for i,s in enumerate(cfg.read_text().splitlines(),1) if '- id: '+target in s)]
-for name in ['resetDemo','auth','load','latestRound','productsBy','openItem','detail','go','setUser','goods','publish','prepare','account']:
+for name in ['orders','orderDetail','resetDemo','auth','load','latestRound','productsBy','openItem','detail','go','setUser','goods','publish','prepare','account']:
     path=root/'frontend/market.js'
     line=next(i for i,s in enumerate(path.read_text().splitlines(),1) if 'function '+name+'(' in s)
     links[name]=['frontend/market.js',line]
@@ -47,7 +48,7 @@ for key,(file,line) in links.items():
         links[key][1]=line-2
     else:
         block=[]
-        for row in rows[line-1:line+35]:
+        for row in rows[line-1:line+50]:
             block.append(row)
             if row == ('    }' if file.endswith('.java') else '  }' if key in ('probe','health') else '}'):
                 break

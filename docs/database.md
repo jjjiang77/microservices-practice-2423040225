@@ -51,7 +51,7 @@ t_user (用户/学生)                 t_product (商品)
 | price | DECIMAL(10,2) | 否 | 价格（元），金额使用定点数避免浮点误差 |
 | category | VARCHAR(24) | 否 | 分类：`TEXTBOOK`/`ELECTRONICS`/`DAILY`/`LARGE_ITEM`/`CLOTHING` |
 | condition_level | VARCHAR(16) | 否 | 新旧程度：`NEW`/`LIKE_NEW`/`GOOD`/`FAIR`（列名避开 MySQL 保留字 `CONDITION`） |
-| status | VARCHAR(16) | 否 | 状态：`PENDING`/`ON_SALE`/`SOLD`/`OFF_SHELF`，默认 `PENDING` |
+| status | VARCHAR(16) | 否 | 状态：`PENDING`/`ON_SALE`/`RESERVED`/`SOLD`/`OFF_SHELF`，默认 `PENDING` |
 | seller_id | BIGINT | 否 | 卖家用户 id，外键指向 `t_user.id` |
 | created_at | DATETIME(6) | 否 | 创建时间 |
 | updated_at | DATETIME(6) | 否 | 更新时间 |
@@ -100,3 +100,7 @@ mysql -u root -e "SELECT id, student_id, nickname, credit_score FROM shangxiaota
 | t_user | `com.zjgsu.jby.entity.User` | monolith/src/main/java/com/zjgsu/jby/entity/User.java |
 | t_product | `com.zjgsu.jby.entity.Product` | monolith/src/main/java/com/zjgsu/jby/entity/Product.java |
 | — | `UserRepository` / `ProductRepository` | monolith/src/main/java/com/zjgsu/jby/repository/ |
+
+## 面交订单
+
+商品库 t_product.order_id 记录最近订单号。购买库 [t_order](../database/purchase/01-schema.sql) 保存商品编号、标题和价格快照、双方编号、状态和时间。active_product 在订单结束后变为 NULL，唯一索引允许多条历史记录，但同一商品只允许一笔进行中的订单。两个库独立提交，恢复方式见[服务通信](service-communication.md)。

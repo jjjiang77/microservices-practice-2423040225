@@ -24,3 +24,11 @@ CREATE TABLE IF NOT EXISTS t_product
   DEFAULT CHARSET = utf8mb4 COMMENT '商品表';
 
 -- 商品的 seller_id 是用户服务返回的编号，跨库关系通过接口校验。
+
+-- 保留最后处理过的订单号，防止旧请求覆盖新交易。兼容已有数据卷。
+SET @ddl = IF(EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE()
+  AND table_name='t_product' AND column_name='order_id'), 'SELECT 1',
+  'ALTER TABLE t_product ADD COLUMN order_id BIGINT NULL');
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;

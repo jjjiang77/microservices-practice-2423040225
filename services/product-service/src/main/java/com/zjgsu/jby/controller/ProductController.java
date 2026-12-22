@@ -3,7 +3,10 @@ package com.zjgsu.jby.controller;
 import com.zjgsu.jby.dto.CreateProductRequest;
 import com.zjgsu.jby.dto.PageResponse;
 import com.zjgsu.jby.dto.ProductResponse;
-import com.zjgsu.jby.dto.PurchaseRequest;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import com.zjgsu.jby.entity.ProductCategory;
 import com.zjgsu.jby.entity.ProductStatus;
 import com.zjgsu.jby.service.ProductService;
@@ -27,6 +30,14 @@ public class ProductController {
 
     private final ProductService productService;
 
+    @Value("${app.security.gateway-secret}")
+    private String secret;
+
+    private void authorize(String key) {
+        if (secret.isBlank() || !secret.equals(key))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    }
+
     // Spring 通过构造器注入业务对象。接口层负责参数与 HTTP 响应。
     public ProductController(ProductService productService) {
         this.productService = productService;
@@ -35,7 +46,10 @@ public class ProductController {
     /** 卖家发布商品，新商品状态为 PENDING */
     // JSON 先转换为请求对象并校验字段，创建成功后用 Location 返回详情地址。
     @PostMapping
-    public ResponseEntity<ProductResponse> publish(@Valid @RequestBody CreateProductRequest request) {
+    public ResponseEntity<ProductResponse> publish(@Valid @RequestBody CreateProductRequest request,
+            @RequestHeader("X-Gateway-Secret") String key, @RequestHeader("X-User-Id") long user) {
+        authorize(key);
+        if (user != request.sellerId()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         ProductResponse created = productService.publish(request);
         return ResponseEntity.created(URI.create("/api/products/" + created.id())).body(created);
     }
@@ -58,21 +72,20 @@ public class ProductController {
         return productService.getById(id);
     }
 
-    /** 审核上架：PENDING → ON_SALE */
-    @PostMapping("/{id}/approve")
-    public ProductResponse approve(@PathVariable Long id) {
-        return productService.approve(id);
+    @PostMapping("/{id}/{action:approve|off-shelf}")
+    public ProductResponse approve(@PathVariable Long id, @PathVariable String action,
+            @RequestHeader("X-Gateway-Secret") String key, @RequestHeader("X-User-Id") long user) {
+        authorize(key);
+        return productService.changeListing(id,user,action.equals("approve"));
     }
 
-    /** 买家下单：ON_SALE → SOLD */
+    public record Change(long orderId, long buyerId, ProductStatus target) {}
+
+    // 内部调用使用专用请求头，不能用浏览器传来的身份代替。
     @PostMapping("/{id}/purchase")
-    public ProductResponse purchase(@PathVariable Long id, @Valid @RequestBody PurchaseRequest request) {
-        return productService.purchase(id, request.buyerId());
-    }
-
-    /** 卖家下架：ON_SALE → OFF_SHELF */
-    @PostMapping("/{id}/off-shelf")
-    public ProductResponse takeOffShelf(@PathVariable Long id) {
-        return productService.takeOffShelf(id);
+    public ProductResponse purchase(@PathVariable Long id, @RequestBody Change change,
+            @RequestHeader("X-Order-Key") String key) {
+        if (!secret.equals(key) || secret.isBlank()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        return productService.purchase(id,change.orderId(),change.buyerId(),change.target());
     }
 }

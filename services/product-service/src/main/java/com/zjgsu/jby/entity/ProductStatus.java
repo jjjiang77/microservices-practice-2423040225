@@ -11,6 +11,7 @@ public enum ProductStatus {
     ON_SALE,
     /** 已售，买家已下单购买 */
     SOLD,
+    RESERVED,
     /** 已下架，卖家主动撤回 */
     OFF_SHELF
 }

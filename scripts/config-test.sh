@@ -166,8 +166,12 @@ put_config dev product-service-dev.yml "$product_dev"
 wait_field "$PRODUCT/actuator/appconfig" pageSize 5 || true
 
 # 6. 动态刷新：购买开关 true -> false（业务接口返回 503）-> true
-before=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$PURCHASE/api/purchases" \
-  -H 'Content-Type: application/json' -d '{"productId":999999,"buyerId":1}')
+gateway=${GATEWAY_URL:-http://127.0.0.1:18088}
+credentials=$(jq -cn --arg id "C$(date +%s)$RANDOM" '{studentId:$id,password:("Test-"+$id)}')
+curl -fsS "$gateway/api/users" -H 'Content-Type: application/json' -d "$(jq '.+{nickname:"配置测试"}' <<<"$credentials")" >/dev/null
+token=$(curl -fsS "$gateway/api/auth/login" -H 'Content-Type: application/json' -d "$credentials" | jq -er .accessToken)
+before=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$gateway/api/purchases" -H "Authorization: Bearer $token" \
+  -H 'Content-Type: application/json' -d '{"productId":999999}')
 put_config dev shangxiaotao-common-dev.yml 'shangxiaotao:
   env: dev
   product:
@@ -177,9 +181,9 @@ put_config dev shangxiaotao-common-dev.yml 'shangxiaotao:
   feature:
     purchase-enabled: false'
 if wait_field "$PURCHASE/actuator/appconfig" purchaseEnabled false; then
-  after=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$PURCHASE/api/purchases" \
-    -H 'Content-Type: application/json' -d '{"productId":999999,"buyerId":1}')
-  if [ "$after" = "503" ]; then
+  after=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$gateway/api/purchases" -H "Authorization: Bearer $token" \
+    -H 'Content-Type: application/json' -d '{"productId":999999}')
+  if [ "$before" = "404" ] && [ "$after" = "503" ]; then
     pass "动态业务开关生效：购买接口 ${before} -> ${after}（商品不存在基线为 404）"
   else
     fail "购买开关关闭后返回 ${after}，期望 503"

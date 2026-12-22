@@ -1,4 +1,4 @@
-import {api,setup,inspectProduct,resetLogs,localStep} from './inspector.js?v=reset1'
+import {api,setup,inspectProduct,resetLogs,localStep} from './inspector.js?v=orders1'
 const $=id=>document.getElementById(id)
 const main=$('main'), sheet=$('sheet')
 const catalog=[
@@ -9,7 +9,7 @@ const catalog=[
  ['折叠阅读台灯',32,'DAILY','lamp.jpg','白色长条灯头，适合宿舍书桌。']
 ].map(([title,price,category,image,description])=>({title,price,category,image,description,status:'ON_SALE',conditionLevel:'GOOD'}))
 const labels={ALL:'全部',TEXTBOOK:'教材',ELECTRONICS:'数码',DAILY:'生活',LARGE_ITEM:'大件',CLOTHING:'服饰'}
-const states={ON_SALE:'在售',PENDING:'待上架',SOLD:'已售出',OFF_SHELF:'已下架'}
+const states={RESERVED:'已预留',ON_SALE:'在售',PENDING:'待上架',SOLD:'已售出',OFF_SHELF:'已下架'}
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 let user=JSON.parse(sessionStorage.getItem('session')||'null'), items=catalog, view='market', filter='ALL', term='', timer, busy=false
 // 只记住买家对应的演示卖家，不把登录凭据写入本地长期存储。
@@ -45,6 +45,8 @@ function setUser(value){
   if(value){
     if(value.demoSellerId)localStorage.setItem(roundKey(value),String(value.demoSellerId))
     else value.demoSellerId=Number(localStorage.getItem(roundKey(value)))||undefined
+    // 新建测试轮次不能挤掉原答辩账号的固定商品。
+    if(value.userId===39&&value.studentId==='1'&&![38,40].includes(value.demoSellerId))value.demoSellerId=40
     sessionStorage.setItem('session',JSON.stringify(value))
   }
   else{sessionStorage.removeItem('session');items=catalog;inspectProduct()}
@@ -223,10 +225,10 @@ function detail(p){
       toast('已上架，可返回市场查看')
     })
     localStep('点击立即购买',p.title+' · 等待确认','detail')
-    modal('确认购买','<p>'+esc(p.title)+'　¥'+Number(p.price)+'</p><p>本地演示会将商品标为已售，不涉及付款。</p><button id="buy" class="primary">确认购买</button>')
+    modal('确认购买','<p>'+esc(p.title)+'　¥'+Number(p.price)+'</p><p>下单后商品将为你预留，面交后再确认收货，不涉及付款。</p><button id="buy" class="primary">确认购买</button>')
     $('buy').onclick=()=>run(async()=>{
-      const sold=await call('purchases',{productId:p.id,buyerId:user.userId})
-      sheet.close();detail(sold);toast('购买成功，可在消息中查看通知')
+      const order=await call('purchases',{productId:p.id})
+      sheet.close();orderDetail(order)
     })
   }
 }
@@ -234,27 +236,58 @@ async function openItem(p){
   if(!user)return welcome()
   detail(await call('products/'+p.id));window.scrollTo(0,0)
 }
+const orderStates={PENDING_HANDOVER:'待面交',COMPLETED:'已完成',CANCELLED:'已取消',CREATING:'预留中',CONFIRMING:'确认中',CANCELLING:'取消中'}
+async function orders(selling){
+  const rows=await call('purchases?selling='+selling)
+  main.innerHTML=`<h1>我的订单</h1><button data-view="orders" class="${selling?'':'primary'}">我买到的</button> <button data-view="selling" class="${selling?'primary':''}">我卖出的</button>`+
+    (rows.map(o=>`<article class="row"><div><small>#${o.id}　${esc(o.createdAt.replace('T',' '))}</small><p><b>${esc(o.title)}　¥${o.price}</b></p></div><button data-order="${o.id}">${orderStates[o.status]}　›</button></article>`).join('')||'<section>暂无订单</section>')
+  main.querySelectorAll('[data-order]').forEach(b=>b.onclick=()=>run(async()=>orderDetail(await call('purchases/'+b.dataset.order))))
+}
+function orderDetail(o){
+  inspectProduct(o.productId)
+  const buyer=o.buyerId===user.userId
+  const actions=o.status==='PENDING_HANDOVER'?{confirm:'确认收货',cancel:'取消订单'}:
+    ['CREATING','CONFIRMING','CANCELLING'].includes(o.status)?{retry:'重试原操作'}:{}
+  main.innerHTML=`<button data-view="${buyer?'orders':'selling'}">‹ 返回订单</button><section>
+    <small>订单 #${o.id}　·　商品 #${o.productId}</small><h1>${esc(o.title)}　¥${o.price}</h1>
+    <h2>${orderStates[o.status]}</h2><p>买家 #${o.buyerId}　卖家 #${o.sellerId}</p>
+    <p>下单 ${esc(o.createdAt.replace('T',' '))}　更新 ${esc(o.updatedAt.replace('T',' '))}</p>
+    ${buyer&&o.status==='PENDING_HANDOVER'?'<p>请在校内面交并验货后再确认收货。</p>':''}
+    ${buyer?Object.entries(actions).map(([key,label])=>'<button class="'+(key==='cancel'?'':'primary')+'" data-action="'+key+'">'+label+'</button>').join(' '):''}</section>`
+  main.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>run(async()=>orderDetail(await call('purchases/'+o.id+'/'+b.dataset.action,{}))))
+  window.scrollTo(0,0)
+}
 function resetDemo(){
-  modal('重置演示商品','<p>把本轮已售的演示商品重新上架。保留账号、商品编号和历史消息，不会创建新商品。</p><button class="primary" id="confirmReset">确认重新上架</button>')
+  modal('重置演示商品','<p>取消你本轮待面交的演示订单，并恢复已售商品。保留历史订单。保留账号、商品编号和历史消息，不会创建新商品。</p><button class="primary" id="confirmReset">确认重新上架</button>')
   $('confirmReset').onclick=()=>run(async()=>{
+    let cancelled=0
+    for(const o of await call('purchases')){
+      if(o.sellerId===user.demoSellerId&&o.productId>=63&&o.productId<=72&&o.status==='PENDING_HANDOVER'){
+        await call('purchases/'+o.id+'/cancel',{})
+        cancelled++
+      }
+    }
     const result=await call('products/demo/reset',{sellerId:user.demoSellerId})
     sheet.close()
     showAll=false
     await go('market')
+    result.restored+=cancelled
     toast(result.restored?'已重新上架 '+result.restored+' 件商品':'没有需要重新上架的商品')
   })
 }
 async function go(next){
   view=next
-  document.querySelectorAll('nav [data-view]').forEach(b=>b.setAttribute('aria-current',b.dataset.view===view))
+  document.querySelectorAll('nav [data-view]').forEach(b=>b.setAttribute('aria-current',b.dataset.view===(view==='selling'?'orders':view)))
   if(view==='market'){
     filter='ALL';term='';await load();market()
   }else if(!user){
     main.innerHTML='<h1>我的商小淘</h1><section><p>登录后查看发布的商品和交易通知。</p><button class="primary" id="signin">登录或注册</button> <button id="demoOpen">体验市场</button></section>'
     $('signin').onclick=()=>auth(false);$('demoOpen').onclick=welcome
+  }else if(view==='orders'||view==='selling'){
+    await orders(view==='selling')
   }else if(view==='inbox'){
     const messages=await call('notifications/'+user.userId)
-    main.innerHTML='<div class="row"><h1>交易消息</h1><button data-view="inbox">刷新</button></div>'+ (messages.map(m=>'<article><b>购买成功　·　商品 #'+Number(m.productId)+'</b><p>'+esc(m.message)+'</p><small>'+new Date(m.createdAt).toLocaleString()+'</small></article>').join('')||'<section>暂无消息，异步通知可能稍后送达。</section>')
+    main.innerHTML='<div class="row"><h1>交易消息</h1><button data-view="inbox">刷新</button></div>'+ (messages.map(m=>'<article><b>订单通知　·　商品 #'+Number(m.productId)+'</b><p>'+esc(m.message)+'</p><small>'+new Date(m.createdAt).toLocaleString()+'</small></article>').join('')||'<section>暂无消息，异步通知可能稍后送达。</section>')
   }else{
     main.innerHTML='<h1>我的商小淘</h1><section><div class="row"><b>学号 '+esc(user.studentId)+' · #'+user.userId+'</b><button id="logout">退出登录</button></div><button id="newRound">新一轮演示</button></section><h2>我发布的</h2><section id="mine">正在加载…</section>'
     $('logout').onclick=()=>{localStep('退出登录','移除当前登录会话','setUser');setUser(null);go('market')}
