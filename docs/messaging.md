@@ -60,5 +60,5 @@
 
 - 生产者发送失败只记录错误日志，不影响购买结果；购买已成功时不能因为通知失败回滚。
 - 消费者处理失败会重试并进入死信队列，可通过 RabbitMQ 管理界面观察。
-- 通知当前存内存，重启后清空；正式环境应落库并做幂等（按 `eventId` 去重）。
+- 通知写入 `mysql-notification:3306` 的 `shangxiaotao_notification.t_notification`。唯一键 `event_id` 防止同一事件重复入库，查询按用户返回最新 100 条。数据卷 `mysql-notification-data` 保留历史。
 - 事件只包含交易必要字段，不携带学号、密码等敏感信息。

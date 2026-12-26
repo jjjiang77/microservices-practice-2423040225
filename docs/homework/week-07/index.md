@@ -119,3 +119,7 @@ curl -i -H 'Content-Type: application/json' \
 仓库链接：<https://github.com/jjjiang77/microservices-practice-2423040225>
 
 课堂实践中的课程与选课服务在课堂环境完成，本仓库只保留个人项目代码与材料。
+
+## 期末统一调用方式（2026-12-24）
+
+以上保留当周实现与验证记录。现行商品服务的 UserClient 已迁移为 OpenFeign（user-service），与购买服务的 ProductClient 统一采用声明式 HTTP 客户端。保持 Nacos 服务发现、3 秒连接超时、5 秒读取超时和内部鉴权；用户不存在返回 404、依赖不可用返回 503。本地商品服务 Maven 测试 6 项通过，其中 4 项验证 Feign 请求与异常映射。历史单体目录不参与现行构建。

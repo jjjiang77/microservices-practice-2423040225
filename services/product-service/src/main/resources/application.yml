@@ -24,6 +24,12 @@ spring:
         password: ${NACOS_PASSWORD:}
         namespace: ${NACOS_NAMESPACE:}
         group: PERSONAL_GROUP
+    openfeign:
+      client:
+        config:
+          user-service:
+            connectTimeout: 3000
+            readTimeout: 5000
   application:
     name: product-service
   datasource:

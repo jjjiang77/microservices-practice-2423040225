@@ -43,6 +43,9 @@ for key,(file,line) in links.items():
     elif key=='ProductRepository.resetSold':
         block=rows[line-4:line+2]
         links[key][1]=line-3
+    elif key == 'UserClient':
+        block=rows[line-4:line+1]
+        links[key][1]=line-3
     elif key in ('ProductRepository','ProductClient'):
         block=rows[line-3:line+1]
         links[key][1]=line-2

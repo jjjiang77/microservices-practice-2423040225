@@ -114,6 +114,22 @@ services:
       <<: *mysql-healthcheck
     networks: [shangxiaotao]
 
+  mysql-notification:
+    image: mysql:8.4.11
+    environment:
+      <<: *mysql-env
+      MYSQL_DATABASE: shangxiaotao_notification
+      MYSQL_USER: shangxiaotao_notification
+      MYSQL_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-${MYSQL_PASSWORD:?请设置 MYSQL_PASSWORD}}
+    ports:
+      - "127.0.0.1:13309:3306"
+    volumes:
+      - mysql-notification-data:/var/lib/mysql
+      - ./database/notification:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      <<: *mysql-healthcheck
+    networks: [shangxiaotao]
+
   # ---- 商品服务 product-service（本机 8082 → 容器 8080）----
   product-service: &product-service
     build:
@@ -228,11 +244,16 @@ services:
       context: ./services/notification-service
     image: notification-service:week11
     depends_on:
+      mysql-notification:
+        condition: service_healthy
       rabbitmq:
         condition: service_healthy
       nacos:
         condition: service_healthy
     environment:
+      DB_URL: jdbc:mysql://mysql-notification:3306/shangxiaotao_notification?serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      DB_USERNAME: shangxiaotao_notification
+      DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-${MYSQL_PASSWORD:?请设置 MYSQL_PASSWORD}}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-shangxiaotao}
@@ -279,6 +300,7 @@ volumes:
   rabbitmq-data:
   mysql-user-data:
   mysql-product-data:
+  mysql-notification-data:
   mysql-purchase-data:
 
 networks:

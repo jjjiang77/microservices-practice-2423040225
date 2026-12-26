@@ -1,6 +1,10 @@
 package com.zjgsu.jby.service;
 
 import com.zjgsu.jby.client.UserClient;
+import feign.FeignException;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import com.zjgsu.jby.config.AppSettings;
 import com.zjgsu.jby.dto.CreateProductRequest;
 import com.zjgsu.jby.dto.PageResponse;
@@ -37,12 +41,15 @@ public class ProductService {
     private final ProductRepository productRepository;
     /** 微服务拆分：不再直接依赖 UserRepository，改用 HTTP 客户端 */
     private final UserClient userClient;
+    private final String gatewaySecret;
     /** 价格上限、信用分门槛与分页参数来自 Nacos 配置，可在运行期刷新 */
     private final AppSettings settings;
 
-    public ProductService(ProductRepository productRepository, UserClient userClient, AppSettings settings) {
+    public ProductService(ProductRepository productRepository, UserClient userClient, AppSettings settings,
+                          @Value("${app.security.gateway-secret}") String gatewaySecret) {
         this.productRepository = productRepository;
         this.userClient = userClient;
+        this.gatewaySecret = gatewaySecret;
         this.settings = settings;
     }
 
@@ -151,7 +158,15 @@ public class ProductService {
 
     /** 微服务拆分：通过 HTTP 调 user-service 获取用户 */
     private UserClient.UserInfo requireUser(Long id, String roleName) {
-        UserClient.UserInfo user = userClient.findById(id);
+        UserClient.UserInfo user;
+        try {
+            user = userClient.findById(id, gatewaySecret);
+        } catch (FeignException ex) {
+            if (ex.status() == 404) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "依赖资源不存在", ex);
+            }
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "user-service 调用失败", ex);
+        }
         if (user == null) {
             throw new ResourceNotFoundException(roleName + "不存在: id=" + id);
         }

@@ -13,7 +13,7 @@ sequenceDiagram
     P->>G: GET 商品快照
     P->>P: 保存 CREATING 订单
     P->>G: OpenFeign POST /api/products/{id}/purchase
-    G->>U: GET /api/users/{buyerId}
+    G->>U: OpenFeign GET /api/users/{buyerId}
     G->>G: 校验商品状态并更新商品库
     G-->>P: 商品状态 RESERVED
     P->>P: 更新为 PENDING_HANDOVER
@@ -22,7 +22,7 @@ sequenceDiagram
     A-->>B: 订单详情
 ```
 
-购买服务从请求体接收 productId，从可信网关头获取买家编号，商品服务维护商品状态。OpenFeign 以 `product-service` 为服务名，经 Spring Cloud LoadBalancer 选择实例。两个商品实例共享商品库，只有主实例映射宿主机端口 8082，容器内监听 8080。
+购买服务从请求体接收 productId，从可信网关头获取买家编号，商品服务维护商品状态。OpenFeign 以 `product-service` 为服务名，经 Spring Cloud LoadBalancer 选择实例。商品服务也使用 OpenFeign 按服务名调用 user-service，携带内部鉴权请求头，两条同步服务间链路均使用 Nacos 服务发现与 Spring Cloud LoadBalancer。两个商品实例共享商品库，只有主实例映射宿主机端口 8082，容器内监听 8080。
 
 购买请求设置 3 秒连接超时与 5 秒读超时，商品服务不可用时返回 HTTP 503。写操作超时后，商品可能已更新但响应未送达。查询 GET /api/purchases（卖家加 ?selling=true），双方可查 GET /api/purchases/{id}。只有买家能 POST 同一路径下的 confirm、cancel 或 retry。
 

@@ -1,65 +1,87 @@
 package com.zjgsu.jby.service;
 
 import com.zjgsu.jby.client.UserClient;
-import java.util.List;
-import com.zjgsu.jby.client.UserClient.UserInfo;
+import com.zjgsu.jby.config.AppSettings;
+import com.zjgsu.jby.dto.CreateProductRequest;
+import com.zjgsu.jby.entity.Product;
+import com.zjgsu.jby.entity.ProductCategory;
+import com.zjgsu.jby.entity.ProductCondition;
+import com.zjgsu.jby.repository.ProductRepository;
+import feign.Client;
+import feign.Feign;
+import feign.Request;
+import feign.Response;
+import feign.Retryer;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
-import org.springframework.cloud.client.DefaultServiceInstance;
-import org.springframework.cloud.client.discovery.DiscoveryClient;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpMethod;
+import org.springframework.cloud.openfeign.support.SpringMvcContract;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.client.RestTemplate;
-import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.server.ResponseStatusException;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.*;
+
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 class UserClientTest {
-    private final DiscoveryClient discovery = mock(DiscoveryClient.class);
-    private final RestTemplate rest = mock(RestTemplate.class);
-    private final UserClient client = new UserClient(rest, discovery, "test-gateway-secret");
+    private final ProductRepository repository = mock(ProductRepository.class);
+    private final AppSettings settings = new AppSettings("test", 10, 50, new BigDecimal("2000"), 60);
+    private final CreateProductRequest product = new CreateProductRequest(
+        "键盘", "", BigDecimal.TEN, ProductCategory.TEXTBOOK, ProductCondition.GOOD, 1L);
 
-    private void stubUser(String url, UserInfo body) {
-        when(rest.exchange(eq(url), eq(HttpMethod.GET), any(HttpEntity.class), eq(UserInfo.class)))
-            .thenReturn(new ResponseEntity<>(body, HttpStatus.OK));
+    private ProductService service(Client http) {
+        UserClient user = Feign.builder()
+            .contract(new SpringMvcContract())
+            .retryer(Retryer.NEVER_RETRY)
+            .client(http)
+            .decoder((response, type) -> new UserClient.UserInfo(1L, "卖家", 80))
+            .target(UserClient.class, "http://user-service");
+        return new ProductService(repository, user, settings, "test-gateway-secret");
+    }
+
+    private Response response(Request request, int status) {
+        return Response.builder().request(request).status(status).reason("test").headers(java.util.Map.of()).build();
     }
 
     @Test
-    void emptyInstancesReturn503WithoutHttp() {
-        when(discovery.getInstances("user-service")).thenReturn(List.of());
-        assertThatThrownBy(() -> client.findById(1L))
+    void publishUsesFeignGetWithInternalHeader() {
+        AtomicReference<Request> sent = new AtomicReference<>();
+        when(repository.save(any(Product.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        var result = service((request, options) -> {
+            sent.set(request);
+            return response(request, 200);
+        }).publish(product);
+        assertThat(sent.get().httpMethod()).isEqualTo(Request.HttpMethod.GET);
+        assertThat(sent.get().url()).isEqualTo("http://user-service/api/users/1");
+        assertThat(sent.get().headers()).containsKey("X-Gateway-Secret");
+        assertThat(sent.get().headers().get("X-Gateway-Secret")).containsExactly("test-gateway-secret");
+        assertThat(result.sellerNickname()).isEqualTo("卖家");
+        assertThat(result.status()).isEqualTo("PENDING");
+    }
+
+    @Test
+    void missingUserReturns404WithoutSaving() {
+        assertThatThrownBy(() -> service((request, options) -> response(request, 404)).publish(product))
+            .isInstanceOfSatisfying(ResponseStatusException.class,
+                ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void noInstanceReturns503WithoutSaving() {
+        assertThatThrownBy(() -> service((request, options) -> response(request, 503)).publish(product))
             .isInstanceOfSatisfying(ResponseStatusException.class,
                 ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
-        verifyNoInteractions(rest);
+        verify(repository, never()).save(any());
     }
 
     @Test
-    void resolvesAgainForEveryOperationAndUsesDiscoveredUri() {
-        when(discovery.getInstances("user-service")).thenReturn(
-            List.of(new DefaultServiceInstance("a", "user-service", "10.0.0.2", 8081, false)),
-            List.of(new DefaultServiceInstance("b", "user-service", "10.0.0.3", 8081, false)));
-        stubUser("http://10.0.0.2:8081/api/users/1", new UserInfo(1L, "买家", 80));
-        stubUser("http://10.0.0.3:8081/api/users/1", new UserInfo(1L, "买家", 80));
-        assertThat(client.findById(1L)).extracting(UserInfo::id).isEqualTo(1L);
-        assertThat(client.findById(1L)).extracting(UserInfo::id).isEqualTo(1L);
-        verify(discovery, times(2)).getInstances("user-service");
-        verify(rest).exchange(eq("http://10.0.0.3:8081/api/users/1"), eq(HttpMethod.GET),
-            any(HttpEntity.class), eq(UserInfo.class));
-    }
-
-    @Test
-    void staleAddressFailureReturns503() {
-        when(discovery.getInstances("user-service")).thenReturn(
-            List.of(new DefaultServiceInstance("a", "user-service", "10.0.0.2", 8081, false)));
-        when(rest.exchange(anyString(), eq(HttpMethod.GET), any(HttpEntity.class), eq(UserInfo.class)))
-            .thenThrow(new ResourceAccessException("connection failed"));
-        assertThatThrownBy(() -> client.findById(1L))
-            .isInstanceOfSatisfying(ResponseStatusException.class,
-                ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+    void connectionFailureReturns503WithoutSaving() {
+        assertThatThrownBy(() -> service((request, options) -> {
+            throw new IOException("connection failed");
+        }).publish(product)).isInstanceOfSatisfying(ResponseStatusException.class,
+            ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+        verify(repository, never()).save(any());
     }
 }

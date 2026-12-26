@@ -28,12 +28,12 @@ flowchart LR
     gw --> purchase[购买服务]
     gw --> products[商品服务 · 两个实例]
     purchase -->|OpenFeign| products
-    products -->|RestTemplate| user
+    products -->|OpenFeign| user
     user --> users[(用户库)]
     products --> goods[(共享商品库)]
     purchase --> orders[(购买库 t_order)]
     purchase -->|订单事件| mq[RabbitMQ]
-    mq --> notify[通知服务]
+    mq --> notify[通知服务] --> ndb[(通知库)]
     gw -->|查询消息| notify
     nacos[Nacos] -.服务发现.-> gw
     nacos -.动态配置.-> purchase
@@ -67,7 +67,7 @@ flowchart LR
 | [services](services) | 当前五个 Java 服务。controller 接请求，service 做业务判断，client 调别的服务，repository 访问数据库 |
 | [compose.yaml](compose.yaml) | 容器、端口、依赖、数据卷和第二个商品实例 |
 | [pom.xml](pom.xml) | 聚合五个 Maven 模块 |
-| [database](database) | 三个库的表结构、业务账号和初始数据 |
+| [database](database) | 四个库的表结构、业务账号和初始数据 |
 | [scripts](scripts) | 运行检查和实验，见下表 |
 | [docs](docs) | [作业记录](docs/homework)、[配置](docs/configuration.md)、[分库](docs/database.md)、[认证](docs/security.md)、[消息](docs/messaging.md) |
 | [monolith](monolith) 和 [archive](archive) | 前者是课程要求保留的单体版。后者保存旧用户服务、期中脚本和旧 README，不参与当前构建 |
@@ -80,13 +80,13 @@ flowchart LR
 |---|---:|---|
 | gateway-service | 18088 | [AuthGlobalFilter](services/gateway-service/src/main/java/com/zjgsu/jby/gateway/security/AuthGlobalFilter.java) 验证 JWT，按路径选择服务 |
 | user-service | 8081 | [AuthService](services/user-service/src/main/java/com/zjgsu/jby/service/AuthService.java) 登录签发令牌，用户服务保存信用分 |
-| product-service | 8082 | [UserClient](services/product-service/src/main/java/com/zjgsu/jby/client/UserClient.java) 查用户，[ProductService](services/product-service/src/main/java/com/zjgsu/jby/service/ProductService.java) 检查自购、在售和信用分，[ProductRepository](services/product-service/src/main/java/com/zjgsu/jby/repository/ProductRepository.java) 行锁 |
+| product-service | 8082 | [UserClient](services/product-service/src/main/java/com/zjgsu/jby/client/UserClient.java) 用 OpenFeign 查用户，[ProductService](services/product-service/src/main/java/com/zjgsu/jby/service/ProductService.java) 检查自购、在售和信用分，[ProductRepository](services/product-service/src/main/java/com/zjgsu/jby/repository/ProductRepository.java) 行锁 |
 | purchase-service | 8083 | [PurchaseService](services/purchase-service/src/main/java/com/zjgsu/jby/service/PurchaseService.java) 检查购买开关，调用 [ProductClient](services/purchase-service/src/main/java/com/zjgsu/jby/client/ProductClient.java)，成功后发事件 |
-| notification-service | 8084 | [PurchaseCompletedListener](services/notification-service/src/main/java/com/zjgsu/jby/notification/listener/PurchaseCompletedListener.java) 消费 RabbitMQ 消息，写入内存通知列表 |
+| notification-service | 8084 | [PurchaseCompletedListener](services/notification-service/src/main/java/com/zjgsu/jby/notification/listener/PurchaseCompletedListener.java) 消费 RabbitMQ 消息，写入独立 MySQL 通知库（本机 13309，容器 3306） |
 
 **请求顺序**　网关 → 购买 → 商品 → 用户。购买库先保存订单快照，商品服务锁行预留。买家确认后才售出。详见[时序图](docs/service-communication.md)。
 
-**演示边界**　购买库保存订单和历史，跨库超时请在订单详情重试原操作。通知重启后丢失，发送失败只记日志。买家编号来自网关验签，审核由商品卖家操作，仅用于本机课程演示。两副本共享商品库，扩容不会消除数据库单点故障。
+**演示边界**　购买库保存订单和历史，跨库超时请在订单详情重试原操作。通知按 eventId 去重并持久化，发布失败只记日志。买家编号来自网关验签，审核由商品卖家操作，仅用于本机课程演示。两副本共享商品库，扩容不会消除数据库单点故障。
 
 ## 运行与验证
 
