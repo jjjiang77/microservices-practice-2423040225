@@ -31,7 +31,7 @@
   <text x="600" y="275" font-size="16" fill="#475569">用户注册、查询与信用资料 · 8081</text>
 
   <text x="200" y="315" font-size="20" fill="#1e40af">product-service/</text>
-  <text x="600" y="315" font-size="16" fill="#475569">商品发布、审核、筛选与状态流转 · 8080</text>
+  <text x="600" y="315" font-size="16" fill="#475569">商品发布、审核、筛选与状态流转 · 8082</text>
 
   <text x="200" y="355" font-size="20" fill="#1e40af">purchase-service/</text>
   <text x="600" y="355" font-size="16" fill="#475569">购买入口、Feign 调用与异常映射 · 8083</text>

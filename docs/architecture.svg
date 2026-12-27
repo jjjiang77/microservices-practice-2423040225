@@ -42,7 +42,7 @@
   <text x="857" y="336" text-anchor="middle" font-size="16" font-weight="700" fill="#15803d">product-service（两个实例）</text>
 
   <rect x="695" y="355" width="325" height="90" rx="12" fill="#dcfce7" stroke="#4ade80" stroke-width="1.8"/>
-  <text x="857" y="390" text-anchor="middle" font-size="17" font-weight="700" fill="#166534">product-service :8080</text>
+  <text x="857" y="390" text-anchor="middle" font-size="17" font-weight="700" fill="#166534">product-service :8082</text>
   <text x="857" y="417" text-anchor="middle" font-size="13" fill="#166534">主实例 · 映射宿主机端口</text>
 
   <rect x="695" y="460" width="325" height="90" rx="12" fill="#dcfce7" stroke="#4ade80" stroke-width="1.8"/>

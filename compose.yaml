@@ -130,11 +130,11 @@ services:
       <<: *mysql-healthcheck
     networks: [shangxiaotao]
 
-  # ---- 商品服务 product-service（本机 8082 → 容器 8080）----
+  # ---- 商品服务 product-service（本机 8082 → 容器 8082）----
   product-service: &product-service
     build:
       context: ./services/product-service
-    image: product-service:week06
+    image: product-service:port8082
     # 等数据库 + user-service 都就绪再启动，避免先起连不上库/调不通用户服务
     depends_on:
       mysql-product:
@@ -167,7 +167,7 @@ services:
       GATEWAY_INTERNAL_SECRET: ${GATEWAY_INTERNAL_SECRET:?请在 .env 中设置 GATEWAY_INTERNAL_SECRET}
     ports:
       # 业务服务只绑定回环地址供本地调试；对外统一走网关 18088
-      - "127.0.0.1:8082:8080"
+      - "127.0.0.1:8082:8082"
     networks: [shangxiaotao]
 
   product-service-replica:
