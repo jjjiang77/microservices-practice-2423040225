@@ -2,12 +2,10 @@ package com.zjgsu.jby.notification.controller;
 
 import com.zjgsu.jby.notification.store.NotificationStore;
 import java.util.List;
-import org.springframework.beans.factory.annotation.Value;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.server.ResponseStatusException;
-import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -22,19 +20,8 @@ public class NotificationController {
 
     private final NotificationStore store;
 
-    private final String gatewaySecret;
-
-    public NotificationController(NotificationStore store,
-                                  @Value("${GATEWAY_INTERNAL_SECRET}") String gatewaySecret) {
-        this.gatewaySecret = gatewaySecret;
+    public NotificationController(NotificationStore store) {
         this.store = store;
-    }
-
-    @ModelAttribute
-    public void requireGateway(@RequestHeader(value = "X-Gateway-Secret", defaultValue = "") String secret) {
-        if (gatewaySecret.isBlank() || !gatewaySecret.equals(secret)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        }
     }
 
     private void requireAdmin(String role) {

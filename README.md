@@ -210,7 +210,7 @@ Java 服务启动和注册需要时间。如果检查过早失败，等待服务
 | POST | /purchases/{id}/confirm | 确认收货 | 买家 |
 | POST | /purchases/{id}/retry | 重试未完成的操作 | 买家 |
 | GET | /notifications/{userId} | 查询站内通知 | 仅本人 |
-| GET | /notifications | 跨用户通知列表（每人最近 100 条） | 仅管理员 |
+| GET | /notifications | 跨用户通知列表（每人最近 100 条，[无全局上限](docs/api.md)） | 仅管理员 |
 | GET | /notifications/summary | 当前列表的数量和事件类型 | 仅管理员 |
 
 #### 身份与授权边界
@@ -368,7 +368,8 @@ bash scripts/monitoring-test.sh
 
 - **现象**：双实例运行时 8 次查询各命中 4 次。停掉一个副本 10 秒后，4 次查询中 1 次返回 500。另一次停副本 42 秒后，单实例完成订单 19。两个时间点仅是采样记录。
 - **定位进度**：现有记录不能确定错误发生在网关还是下游。需对齐当次请求的追踪编号、网关所选实例、容器退出时间、Nacos 摘除时间和客户端实例列表，区分过期路由、在途连接中断及业务异常。
-- **改进方向**：下线前先停止接收新流量并等待在途请求结束。对确认的依赖不可用返回 503，对上游无效响应返回 502，内部未预期错误保留 500。当前未验证零停机切换。
+- **已处理的错误类型**：[网关过滤器](services/gateway-service/src/main/java/com/zjgsu/jby/gateway/UpstreamConnectionFilter.java) 将路由时直接抛出的 `ConnectException` 映射为 503，不改变下游已返回的 500，也不自动重试写请求。此映射不能证明历史故障的根因。
+- **后续验证**：下线前先停止接收新流量并等待在途请求结束，再观测摘除与缓存刷新时间。目前未验证零停机切换。
 
 #### 消息为什么可能重复，失败后会怎样？
 
@@ -403,11 +404,11 @@ bash scripts/smoke-test.sh
 bash scripts/e2e-test.sh --messages
 ```
 
-本轮 Maven 测试共 19 项，全部通过。Compose 验证单独统计。
+本轮 Maven 测试共 22 项，全部通过。Compose 验证单独统计。
 
 | 验证层次 | 覆盖范围 |
 |---|---|
-| 模拟依赖与控制器测试 | 4 项商品客户端、3 项购买服务、4 项通知权限。使用模拟依赖或 MockMvc，不连接真实中间件 |
+| 模拟依赖与控制器测试 | 4 项商品客户端、3 项购买服务、5 项通知权限、2 项网关异常映射。使用模拟依赖或 MockMvc，不连接真实中间件 |
 | Spring 上下文与认证 | 2 项启动检查和 3 项用户认证测试，使用 H2 测试环境 |
 | Outbox 事务测试 | 3 项使用 H2 和模拟 RabbitTemplate，覆盖回滚、确认重试与消息退回 |
 | Compose 端到端 | 使用真实 MySQL 和 RabbitMQ 验证交易、通知及故障恢复，结果见[验收记录](docs/testing.md) |

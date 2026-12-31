@@ -1,5 +1,6 @@
 package com.zjgsu.jby.notification.controller;
 
+import com.zjgsu.jby.notification.config.GatewayGuardFilter;
 import com.zjgsu.jby.notification.store.NotificationStore;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
@@ -12,7 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class NotificationControllerTest {
     private final NotificationStore store = mock(NotificationStore.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
-            new NotificationController(store, "test-only")).build();
+            new NotificationController(store)).addFilters(new GatewayGuardFilter("test-only")).build();
     private static final String BASE = "/api/notifications";
 
     @Test void ownerCanRead() throws Exception {
@@ -29,6 +30,12 @@ class NotificationControllerTest {
 
     @Test void requiresGateway() throws Exception {
         mvc.perform(get(BASE + "/7")).andExpect(status().isForbidden());
+        verifyNoInteractions(store);
+    }
+
+    @Test void protectsNewRoutesByDefault() throws Exception {
+        mvc.perform(get("/api/future")).andExpect(status().isForbidden());
+        mvc.perform(get(BASE).header("X-Gateway-Secret", "incorrect")).andExpect(status().isForbidden());
         verifyNoInteractions(store);
     }
 

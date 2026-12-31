@@ -37,7 +37,7 @@
 
 JWT 中的 `role` 是唯一可信来源；网关不会读取客户端传入的 `X-User-Role`。
 
-通知服务使用 Compose 注入的 `GATEWAY_INTERNAL_SECRET` 验证网关来源。个人查询使用网关传递的用户编号，全量和汇总要求 ADMIN 角色。角色与用户编号由网关从已验证的令牌中提取。
+通知服务的 [GatewayGuardFilter](../services/notification-service/src/main/java/com/zjgsu/jby/notification/config/GatewayGuardFilter.java) 统一验证网关来源。除 GET 请求的 `/actuator/health`、`/actuator/info`、`/actuator/prometheus` 外，所有路径均需通过校验。过滤器用 `MessageDigest.isEqual` 比较 UTF-8 字节，缺少或不匹配时返回 403。个人查询使用网关传递的用户编号，全量和汇总要求 ADMIN 角色。角色与用户编号由网关从已验证的令牌中提取。
 
 退出登录仅清除浏览器 sessionStorage，令牌仍按 exp 到期。HS256 使用共享密钥，网关和用户服务均需保护该密钥。后续可采用非对称签名，将签发私钥仅保留在用户服务。
 
