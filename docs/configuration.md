@@ -122,7 +122,7 @@ curl -s http://127.0.0.1:8081/actuator/appconfig | jq
 
 - Nacos 中只放非敏感配置：价格、门槛、分页、开关、日志级别、Token 有效期。
 - 数据库密码、`JWT_SECRET`、`GATEWAY_INTERNAL_SECRET`、`NACOS_*` 认证信息只通过 `.env` 注入，`.env` 已被 `.gitignore` 忽略。
-- 仓库只保留 `.env.example` 占位符；README 说明本地复制与填写方式。
+- 仓库只保留 `.env.example` 占位符；首次使用 scripts/init-env.py 生成本地配置。
 - `/actuator/appconfig` 只返回环境名、数值与布尔开关，不返回任何密钥。
 
 ## 七、常见问题

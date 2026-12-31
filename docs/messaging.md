@@ -58,7 +58,7 @@
 
 ## 五、可靠性取舍
 
-- 生产者发送失败只记录错误日志，不影响购买结果；购买已成功时不能因为通知失败回滚。
+- 购买服务在同一事务更新订单并写入 purchase_outbox。每秒按序取最多 50 条，收到 RabbitMQ ACK 且未退回才删除。失败时保留原 eventId 下轮重试，队首持续失败会阻塞后续事件。
 - 消费者处理失败会重试并进入死信队列，可通过 RabbitMQ 管理界面观察。
 - 通知写入 `mysql-notification:3306` 的 `shangxiaotao_notification.t_notification`。唯一键 `event_id` 防止同一事件重复入库，查询按用户返回最新 100 条。数据卷 `mysql-notification-data` 保留历史。
 - 事件只包含交易必要字段，不携带学号、密码等敏感信息。

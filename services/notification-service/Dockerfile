@@ -1,7 +1,9 @@
 FROM maven:3.9-eclipse-temurin-25 AS build
 WORKDIR /workspace
-COPY . .
-RUN mvn clean package -Dmaven.test.skip=true
+COPY pom.xml .
+COPY src ./src
+RUN --mount=type=cache,id=sxt-maven,target=/root/.m2/repository,sharing=locked \
+    mvn -B -ntp -Dmaven.test.skip=true package
 
 FROM eclipse-temurin:25-jre
 WORKDIR /app

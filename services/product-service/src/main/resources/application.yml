@@ -52,6 +52,9 @@ app:
     gateway-secret: ${GATEWAY_INTERNAL_SECRET:dev-only-change-me-gateway-secret}
 
 management:
+  tracing:
+    sampling:
+      probability: ${TRACE_SAMPLE_RATE:0.0}
   endpoints:
     web:
       exposure:

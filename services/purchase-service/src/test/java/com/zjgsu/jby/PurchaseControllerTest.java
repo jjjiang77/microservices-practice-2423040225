@@ -24,4 +24,18 @@ class PurchaseControllerTest {
                 .getStatusCode().value());
         verifyNoInteractions(products, events);
     }
+
+    @Test void circuitRejectsSixthCallAfterFiveFailures() {
+        var enabled = new PurchaseService(products, new AppSettings("test", true), events, null, "test");
+        var request = feign.Request.create(feign.Request.HttpMethod.GET, "/api/products/1",
+                java.util.Map.of(), (byte[]) null, null, null);
+        var response = feign.Response.builder().request(request).status(503).reason("offline").build();
+        when(products.get(1)).thenThrow(feign.FeignException.errorStatus("get", response));
+        for (int i = 0; i < 6; i++) {
+            assertEquals(503, assertThrows(ResponseStatusException.class,
+                    () -> enabled.purchase(1, 2)).getStatusCode().value());
+        }
+        verify(products, times(5)).get(1);
+        verifyNoInteractions(events);
+    }
 }

@@ -1,6 +1,10 @@
 # 数据库设计 — 商小淘 ShangXiaoTao
 
-本文档对应 Week 04 实现的"商品发布与浏览"链路，数据库为 MySQL 8.0+，建库建表脚本见 [monolith/sql/schema.sql](../../monolith/sql/schema.sql)，可重复执行的测试数据见 [monolith/sql/data.sql](../../monolith/sql/data.sql)。
+当前微服务使用四个独立 MySQL 实例，分别管理[用户](../database/user)、[商品](../database/product)、[订单与 Outbox](../database/purchase)、[通知](../database/notification)。两个商品实例共享商品库，业务之间通过服务调用和事件交换数据。当前部署以各目录初始化脚本为准。
+
+## 早期单体版设计记录
+
+本文档对应 Week 04 实现的"商品发布与浏览"链路，数据库为 MySQL 8.0+，建库建表脚本见 [monolith/sql/schema.sql](../monolith/sql/schema.sql)，可重复执行的测试数据见 [monolith/sql/data.sql](../monolith/sql/data.sql)。
 
 ## 一、表关系
 

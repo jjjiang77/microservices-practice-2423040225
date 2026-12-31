@@ -4,6 +4,8 @@ import com.zjgsu.jby.client.ProductClient;
 import com.zjgsu.jby.config.AppSettings;
 import com.zjgsu.jby.messaging.PurchaseEventPublisher;
 import feign.FeignException;
+import io.github.resilience4j.circuitbreaker.*;
+import java.time.Duration;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -18,6 +20,12 @@ import static org.springframework.http.HttpStatus.*;
 @Service
 public record PurchaseService(ProductClient products, AppSettings settings, PurchaseEventPublisher events,
                               JdbcTemplate db, @Value("${GATEWAY_INTERNAL_SECRET:}") String secret) {
+    private static final CircuitBreaker PRODUCT = CircuitBreaker.of("product", CircuitBreakerConfig.custom()
+            .slidingWindowSize(10).minimumNumberOfCalls(5).failureRateThreshold(60)
+            .waitDurationInOpenState(Duration.ofSeconds(15)).permittedNumberOfCallsInHalfOpenState(2)
+            .ignoreException(e -> e instanceof FeignException f && f.status() >= 400 && f.status() < 500)
+            .build());
+
     public record Order(long id, long productId, long buyerId, long sellerId, String title,
                         BigDecimal price, String status, LocalDateTime createdAt, LocalDateTime updatedAt) {}
     private static final RowMapper<Order> ROW = new DataClassRowMapper<>(Order.class);
@@ -42,7 +50,7 @@ public record PurchaseService(ProductClient products, AppSettings settings, Purc
         if (!settings.isPurchaseEnabled()) throw new ResponseStatusException(SERVICE_UNAVAILABLE);
         long id;
         try {
-            var p = products.get(product);
+            var p = PRODUCT.executeSupplier(() -> products.get(product));
             if (p.sellerId() == buyer) throw new ResponseStatusException(CONFLICT);
             // 先提交快照。数据库唯一约束保证一个商品只有一笔进行中的订单。
             var fields = Map.of("product_id", product, "buyer_id", buyer, "seller_id", p.sellerId(),
@@ -51,6 +59,8 @@ public record PurchaseService(ProductClient products, AppSettings settings, Purc
                     .usingColumns(fields.keySet().toArray(String[]::new)).executeAndReturnKey(fields).longValue();
         } catch (DuplicateKeyException ex) {
             throw new ResponseStatusException(CONFLICT, "商品已有订单");
+        } catch (CallNotPermittedException ex) {
+            throw new ResponseStatusException(SERVICE_UNAVAILABLE, "商品服务暂时熔断，请稍后重试");
         } catch (FeignException ex) {
             throw new ResponseStatusException(ex.status() == 404 ? NOT_FOUND : SERVICE_UNAVAILABLE);
         }
@@ -74,7 +84,9 @@ public record PurchaseService(ProductClient products, AppSettings settings, Purc
             default -> throw new ResponseStatusException(CONFLICT);
         }
         try {
-            products.purchase(order.productId(), new ProductClient.Change(id, buyer, target), secret);
+            PRODUCT.executeRunnable(() -> products.purchase(order.productId(), new ProductClient.Change(id, buyer, target), secret));
+        } catch (CallNotPermittedException ex) {
+            throw new ResponseStatusException(SERVICE_UNAVAILABLE, "商品服务暂时熔断，请稍后重试");
         } catch (FeignException ex) {
             if (stage.equals("CREATING") && Set.of(400,404,409,422).contains(ex.status())) {
                 move(id, stage, "FAILED");
@@ -82,13 +94,7 @@ public record PurchaseService(ProductClient products, AppSettings settings, Purc
             }
             throw new ResponseStatusException(SERVICE_UNAVAILABLE, "请在订单详情重试");
         }
-        if (move(id, stage, result)) {
-            try {
-                events.publish(order, result);
-            } catch (RuntimeException ex) {
-                org.slf4j.LoggerFactory.getLogger(PurchaseService.class).error("订单通知失败 {}", id, ex);
-            }
-        }
+        events.complete(order, stage, result);
         return detail(id, buyer);
     }
 

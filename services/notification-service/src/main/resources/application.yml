@@ -32,6 +32,9 @@ spring:
         group: PERSONAL_GROUP
 
 management:
+  tracing:
+    sampling:
+      probability: ${TRACE_SAMPLE_RATE:0.0}
   endpoints:
     web:
       exposure:

@@ -1,8 +1,198 @@
-# 商小淘 · 校园二手交易
+# 商小淘 · 校园二手交易平台
 
-商小淘支持注册、登录、发布闲置、审核上架、面交下单、取消、确认收货和查看历史订单。项目使用 Java 25、Spring Boot、Spring Cloud、Nacos、MySQL 和 RabbitMQ，通过 Docker Compose 启动。浏览器统一访问 [本机网关 18088](http://127.0.0.1:18088/index.html)。
+## 1. 项目介绍
 
-## 课程作业进度 · 第 01–12 周
+校园里的教材、自行车和数码设备通常只有一件。两位同学同时下单，谁能拿到商品？面交取消后，商品怎样重新上架？商小淘把交易分为**下单预留、线下面交、确认收货**三个步骤，买卖双方都可以查看订单进度。系统不处理在线支付。
+
+卖家注册登录后发布闲置，审核上架。买家可以按分类和标题找商品，下单后取消或确认收货。交易状态变化时，买家会收到站内通知。
+
+![商小淘校园闲置市场](docs/images/screens/market.png)
+
+| 技术 | 项目中的用途 |
+|---|---|
+| Java 25、Spring Boot 4.0.7、Maven | 五个独立服务的开发与聚合构建 |
+| Spring Cloud Gateway、JWT | 统一访问入口和身份校验 |
+| Nacos、OpenFeign、LoadBalancer | 注册发现、动态配置、按服务名调用和实例选择 |
+| MySQL 8.4、Spring Data JPA、JDBC | 业务分库、行锁和本地事务 |
+| RabbitMQ、Resilience4j | 异步通知和商品调用熔断 |
+| Actuator、Micrometer、Prometheus、Grafana、Zipkin | 指标采集、仪表盘与调用链 |
+| HTML、CSS、JavaScript | 网关托管的交易页面 |
+| Docker Compose、GitHub Actions | 本地编排与自动构建验证 |
+
+## 2. 架构设计
+
+![系统总体架构](docs/images/architecture.png)
+
+| 服务 | 本机 → 容器 | 职责 |
+|---|---|---|
+| gateway-service | 18088 → 8080 | 提供网页，验签并转发请求 |
+| user-service | 8081 → 8081 | 管理账号、签发 JWT、查询信用分 |
+| product-service | 8082 → 8082 | 发布、审核、预留与售出。第二实例仅在容器网络中访问 |
+| purchase-service | 8083 → 8083 | 保存订单、处理状态迁移、补发事件 |
+| notification-service | 8084 → 8084 | 消费交易事件，去重并保存通知 |
+
+**为什么这样拆分？** 商品服务掌握一件闲置是否可售，购买服务记录交易过程。两个商品实例共享商品库，预留时对同一行加锁。买家需要立即知道预留结果，因此购买服务通过 Feign 同步调用商品服务。通知允许稍后到达，交给 RabbitMQ 异步处理。
+
+![交易流程](docs/images/service-flow.png)
+
+<details><summary>查看项目目录与构建范围</summary>
+
+![项目结构](docs/images/project-structure.png)
+
+```text
+├── services/          网关、用户、商品、购买、通知
+├── frontend/          网页和静态资源
+├── database/          四个数据库的初始化脚本
+├── monitoring/        采集配置与仪表盘
+├── scripts/           初始化、测试与升级脚本
+├── docs/              技术文档、图片与历次作业
+├── .github/workflows/ 自动构建与临时部署
+├── monolith/          早期单体版，不参与当前聚合构建
+├── pom.xml            Maven 聚合入口
+├── compose.yaml       基础服务
+├── compose.monitoring.yaml
+└── .env.example       配置模板
+```
+</details>
+
+## 3. 快速开始
+
+准备 Git、Docker 与 Compose v2、Bash、Python 3、curl 和 jq。镜像内使用 JDK 25 和 Maven 3.9，本机运行 Java 测试时才需另装 JDK 和 Maven。首次构建需要访问镜像仓库及 Maven Central。建议先关闭其他大型容器项目，为这一套环境预留约 8 GB Docker 内存。
+
+### 首次安装
+
+以下命令适用于全新目录和空数据卷。已有环境请保留原来的 `.env`，直接按下一节启动。
+
+```bash
+git clone https://github.com/jjjiang77/microservices-practice-2423040225.git
+cd microservices-practice-2423040225
+python3 scripts/init-env.py
+docker compose config -q
+docker compose up -d --wait nacos
+curl -fsS -X POST http://127.0.0.1:8848/nacos/v3/auth/user/admin \
+  --data-urlencode "password=$(sed -n 's/^NACOS_PASSWORD=//p' .env)" | jq -e '.code == 0'
+bash scripts/config-test.sh --init-only
+```
+
+初始化脚本根据 [.env.example](.env.example) 生成随机值，遇到已有文件会停止。Nacos 管理员只初始化一次。`--init-only` 会向 dev 和 test 写入课程配置，已有自定义配置时请先查看[配置说明](docs/configuration.md)。
+
+### 启动和访问
+
+```bash
+docker compose up -d --build
+docker compose ps
+bash scripts/smoke-test.sh
+```
+
+Java 服务启动和注册需要时间。如果检查过早失败，等待服务就绪后重试。打开[商小淘首页](http://127.0.0.1:18088/index.html)，选择「登录或注册」。可以用两个浏览器会话分别登录卖家和买家。
+
+| 卖家发布 | 买家查看详情 |
+|---|---|
+| ![发布闲置](docs/images/screens/publish.png) | ![商品详情](docs/images/screens/detail.png) |
+| **订单管理** | **交易消息** |
+| ![订单管理](docs/images/screens/orders.png) | ![交易消息](docs/images/screens/inbox.png) |
+
+## 4. API 文档
+
+统一前缀为 `http://127.0.0.1:18088/api`。注册与登录允许匿名访问，其余交易接口在请求头中携带 `Authorization: Bearer <accessToken>`。
+
+| 方法 | 路径 | 功能 | 身份 |
+|---|---|---|---|
+| POST | /users | 注册 | 匿名 |
+| POST | /auth/login | 登录 | 匿名 |
+| GET | /products、/products/{id} | 分页浏览、查看详情 | 已登录 |
+| POST | /products | 发布闲置 | 卖家 |
+| POST | /products/{id}/approve | 审核上架 | 商品所有者 |
+| POST | /purchases | 创建订单 | 买家 |
+| GET | /purchases、/purchases/{id} | 订单列表、详情 | 交易双方 |
+| POST | /purchases/{id}/cancel | 取消预留 | 买家 |
+| POST | /purchases/{id}/confirm | 确认收货 | 买家 |
+| POST | /purchases/{id}/retry | 重试未完成的操作 | 买家 |
+| GET | /notifications/{userId} | 查询站内通知 | 已登录 |
+
+在 Bash 中注册一个新用户并登录。示例只输出用户编号和令牌类型。
+
+```bash
+API=http://127.0.0.1:18088/api
+ID="S$(date +%s)"
+CREDENTIALS=$(jq -cn --arg id "$ID" '{studentId:$id,password:("Campus-"+$id)}')
+curl -fsS "$API/users" -H 'Content-Type: application/json' \
+  -d "$(jq '.+{nickname:"小禾"}' <<<"$CREDENTIALS")" | jq '{id,nickname}'
+LOGIN=$(curl -fsS "$API/auth/login" -H 'Content-Type: application/json' -d "$CREDENTIALS")
+TOKEN=$(jq -er .accessToken <<<"$LOGIN")
+jq '{userId,tokenType}' <<<"$LOGIN"
+curl -fsS "$API/products?status=ON_SALE" -H "Authorization: Bearer $TOKEN" | jq '.content[] | {id,title}'
+```
+
+从查询结果中选择另一位用户的在售商品，替换示例编号。下单会实际预留该商品。
+
+```bash
+PRODUCT_ID=42
+curl -fsS "$API/purchases" -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d "{\"productId\":$PRODUCT_ID}" | jq '{id,productId,status}'
+```
+
+下单响应示例（仅展示所选字段，编号以实际返回为准）
+
+```json
+{"id":101,"productId":42,"status":"PENDING_HANDOVER"}
+```
+
+订单冲突返回 409。遇到 503，先查订单列表，已有中间状态订单时使用原订单重试。详见[交易 API](docs/api.md)。
+
+## 5. 部署说明
+
+各服务的 Dockerfile 使用 Maven 构建可执行 JAR，再复制到 Java 25 运行镜像。Compose 管理 Nacos、RabbitMQ、四个 MySQL 实例和应用容器。新数据卷首次启动时执行 [database](database) 中的脚本。旧版独立库升级见[部署说明](docs/deployment.md)。
+
+| 本机端口 | 容器端口 | 用途 |
+|---|---|---|
+| 18080、8848、9848 | 8080、8848、9848 | [Nacos 控制台](http://127.0.0.1:18080)、API 与 gRPC |
+| 13306、13307、13308、13309 | 各 3306 | 用户、商品、订单、通知库 |
+| 15672 | 15672 | [RabbitMQ 管理](http://127.0.0.1:15672)，消息端口 5672 仅限容器内部 |
+| 19090、13000、19411 | 9090、3000、9411 | [Prometheus](http://127.0.0.1:19090/targets)、[Grafana](http://127.0.0.1:13000/d/shop)、[Zipkin](http://127.0.0.1:19411) |
+
+应用端口见第 2 节。数据库、RabbitMQ、Nacos 的凭据和 JWT 密钥保存在本地 `.env` 中。购买开关、价格上限、分页大小等业务参数由 Nacos 下发。不要把本地配置提交到 Git。
+
+### 启用监控
+
+```bash
+docker compose -f compose.yaml -f compose.monitoring.yaml up -d --build
+bash scripts/monitoring-test.sh
+```
+
+先访问交易页面产生请求，等待至少两个采集周期。若仪表盘缺少实例，先检查 Prometheus 的六个采集目标。若网关返回 503，检查 Nacos 注册列表和 `docker compose logs --tail=80 purchase-service product-service`。
+
+基础环境用 `docker compose stop` 停止，`docker compose start` 恢复。监控模式在这两条命令的 `compose` 后加 `-f compose.yaml -f compose.monitoring.yaml`。停止会保留数据卷。
+
+## 6. 项目亮点
+
+| 遇到的问题 | 实现与验证方式 |
+|---|---|
+| 两个实例同时预留同一商品 | 商品库行锁保护状态迁移，订单库限制同一商品的活动订单。重复购买应返回 409 |
+| 商品更新后调用超时 | 保留订单中间状态，按原订单号重试。Resilience4j 在商品调用连续失败时快速返回 503 |
+| 订单已提交但消息代理暂不可用 | 订单状态与 Outbox 同事务写入。收到确认且无退回才删除待发记录，通知库用 eventId 唯一键去重 |
+| 请求经过多个实例，难以定位耗时 | 用 Grafana 比较实例流量，用 Zipkin 查看同步调用链。后台投递另按订单号和事件编号关联 |
+
+![监控与持续集成](docs/images/observability.png)
+
+| Grafana 实例指标 | Zipkin 调用链 |
+|---|---|
+| ![运行指标](docs/images/screens/grafana.png) | ![调用链](docs/images/screens/zipkin.png) |
+
+### 测试与持续集成
+
+```bash
+bash scripts/test.sh
+bash scripts/smoke-test.sh
+bash scripts/e2e-test.sh --messages
+```
+
+本地 15 项 Maven 测试通过。端到端测试会写入测试账号、商品和订单。故障与配置刷新实验请在独立环境进行。[GitHub Actions](.github/workflows/verify.yml) 执行 Maven 测试、保存报告并构建五个镜像。推送到 main 后还在临时运行器部署，验证健康状态与交易通知，结束后释放环境。
+
+[验收记录](docs/testing.md) · [架构](docs/architecture.md) · [服务通信](docs/service-communication.md) · [分库](docs/database.md) · [鉴权](docs/security.md) · [异步消息](docs/messaging.md) · [配置](docs/configuration.md) · [部署](docs/deployment.md) · [接口](docs/api.md)
+
+<details><summary>第 1 至 12 周课程实践记录</summary>
+
 
 | 周次 | 个人项目实践 | 提交材料 |
 |---|---|---|
@@ -19,92 +209,4 @@
 | Week 11 | RabbitMQ 异步成交通知 | [已提交 · 查看记录](docs/homework/week-11/index.md) |
 | Week 12 | 商品服务双实例扩容与数据一致性 | [已提交 · 查看记录](docs/homework/week-12/index.md) |
 
-## 系统架构
-
-```mermaid
-flowchart LR
-    web[浏览器] -->|18088| gw[网关 · JWT]
-    gw --> user[用户服务]
-    gw --> purchase[购买服务]
-    gw --> products[商品服务 · 两个实例]
-    purchase -->|OpenFeign| products
-    products -->|OpenFeign| user
-    user --> users[(用户库)]
-    products --> goods[(共享商品库)]
-    purchase --> orders[(购买库 t_order)]
-    purchase -->|订单事件| mq[RabbitMQ]
-    mq --> notify[通知服务] --> ndb[(通知库)]
-    gw -->|查询消息| notify
-    nacos[Nacos] -.服务发现.-> gw
-    nacos -.动态配置.-> purchase
-```
-
-| 市场首页 | 购买回放与源码定位 |
-|---|---|
-| ![商品列表](docs/demo/market.png) | ![购买请求、响应和行锁](docs/demo/replay.png) |
-
-## 运行演示
-
-首次部署请先完成下方[运行与验证](#运行与验证)中的环境配置。
-
-已配置的 Mac 上双击 **启动答辩.command**。Docker 就绪后，浏览器打开[交易页面](http://127.0.0.1:18088/index.html)。服务已运行时，直接打开页面即可。
-
-**桌面演示**　点「体验市场 → 创建一轮演示」，本机创建买卖双方并上架五件商品。普通注册登录从「我的」进入。演示市场仅显示本轮账号的商品，刷新保留本标签页会话。「我的 → 新一轮演示」会新增数据。
-
-**本机重复练习**　学号 `1` 登录后，点「我的 → 重置演示商品 → 确认重新上架」。先取消自己的本轮待面交订单，再恢复当前轮次的已售商品，保留商品编号和旧消息。回放里查看 `POST /api/products/demo/reset` 的 `restored`，重复操作应返回 0。无需另建账号。当前仅开放用户 ID 39、卖家 38 或 40、商品 63 至 72。其他轮次不显示按钮。该接口默认关闭，本机通过 .env 的 DEMO_RESET_ENABLED、DEMO_RESET_BUYER、DEMO_RESET_SELLER 和 DEMO_RESET_IDS 开启并限定范围。关闭时设 DEMO_RESET_ENABLED=false 并重新创建两个商品容器。
-
-**手动答辩**　从「体验市场」或「我的 → 新一轮演示」点「准备手动演示」。备货完成后记录从头开始。用新学号、昵称和至少 8 位测试密码注册，再输入密码登录。选教材，点「立即购买 → 确认购买」，进入「订单 → 我买到的」查看待面交订单。可以取消后重新下单，面交后点「确认收货」，再查看消息。期间不要刷新网页。
-
-**答辩回放**　按 Shift + D 或点顶部「答辩回放」。左侧选「确认购买」，对照请求、响应与源码。切换代码下拉框可看 ProductRepository 行锁，点击文件名跳到 VS Code。点「连查商品 6 次」查看每个实例的返回。Esc 返回市场。回放仅在当前网页内存中，刷新或点「清空记录」会清除回放，交易数据保留。详情见[答辩路线](答辩路线.md)。
-
-**源码定位**　启动脚本用 Python 3 扫描方法并生成仅供本机使用的 frontend/source-map.json。移动项目或修改 Java 后可运行 `python3 scripts/source-map.py`，刷新浏览器。该文件含选定源码片段和本机路径，不提交 Git。面板记录真实 HTTP 响应，方法列表按正常业务逻辑映射，不代表逐方法追踪。
-
-## 打开项目先看哪里
-
-| 位置 | 用途 |
-|---|---|
-| [frontend](frontend) | index.html 是页面，market.js 负责交易，inspector.js 负责答辩面板。[旧版分步演示](http://127.0.0.1:18088/walkthrough.html) 使用 demo.js |
-| [services](services) | 当前五个 Java 服务。controller 接请求，service 做业务判断，client 调别的服务，repository 访问数据库 |
-| [compose.yaml](compose.yaml) | 容器、端口、依赖、数据卷和第二个商品实例 |
-| [pom.xml](pom.xml) | 聚合五个 Maven 模块 |
-| [database](database) | 四个库的表结构、业务账号和初始数据 |
-| [scripts](scripts) | 运行检查和实验，见下表 |
-| [docs](docs) | [作业记录](docs/homework)、[配置](docs/configuration.md)、[分库](docs/database.md)、[认证](docs/security.md)、[消息](docs/messaging.md) |
-| [monolith](monolith) 和 [archive](archive) | 前者是课程要求保留的单体版。后者保存旧用户服务、期中脚本和旧 README，不参与当前构建 |
-
-## 一笔购买经过哪些代码
-
-网页统一访问本机 18088，映射到网关容器 8080。用户、商品、购买、通知分别监听 8081、8082、8083、8084，本机调试端口与容器端口一致。两个商品实例都向 Nacos 注册各自的容器地址和 8082 端口，只有实例 A 发布本机端口。下表列出本机端口。
-
-| 服务 | 端口 | 关键代码 |
-|---|---:|---|
-| gateway-service | 18088 | [AuthGlobalFilter](services/gateway-service/src/main/java/com/zjgsu/jby/gateway/security/AuthGlobalFilter.java) 验证 JWT，按路径选择服务 |
-| user-service | 8081 | [AuthService](services/user-service/src/main/java/com/zjgsu/jby/service/AuthService.java) 登录签发令牌，用户服务保存信用分 |
-| product-service | 8082 | [UserClient](services/product-service/src/main/java/com/zjgsu/jby/client/UserClient.java) 用 OpenFeign 查用户，[ProductService](services/product-service/src/main/java/com/zjgsu/jby/service/ProductService.java) 检查自购、在售和信用分，[ProductRepository](services/product-service/src/main/java/com/zjgsu/jby/repository/ProductRepository.java) 行锁 |
-| purchase-service | 8083 | [PurchaseService](services/purchase-service/src/main/java/com/zjgsu/jby/service/PurchaseService.java) 检查购买开关，调用 [ProductClient](services/purchase-service/src/main/java/com/zjgsu/jby/client/ProductClient.java)，成功后发事件 |
-| notification-service | 8084 | [PurchaseCompletedListener](services/notification-service/src/main/java/com/zjgsu/jby/notification/listener/PurchaseCompletedListener.java) 消费 RabbitMQ 消息，写入独立 MySQL 通知库（本机 13309，容器 3306） |
-
-**请求顺序**　网关 → 购买 → 商品 → 用户。购买库先保存订单快照，商品服务锁行预留。买家确认后才售出。详见[时序图](docs/service-communication.md)。
-
-**演示边界**　购买库保存订单和历史，跨库超时请在订单详情重试原操作。通知按 eventId 去重并持久化，发布失败只记日志。买家编号来自网关验签，审核由商品卖家操作，仅用于本机课程演示。两副本共享商品库，扩容不会消除数据库单点故障。
-
-## 运行与验证
-
-本机已配置环境。换电脑时先安装 Docker Compose，按 [.env.example](.env.example) 创建本地 .env 并填写凭据，已有配置请保留。先运行 `docker compose up -d nacos`，访问 [Nacos 控制台](http://127.0.0.1:18080) 完成管理员初始化，确保口令与本地配置一致。按[配置说明](docs/configuration.md) 准备命名空间，然后运行 `docker compose up -d --build`。修改 Java 后也要重新构建，双击启动默认复用本地镜像。
-
-旧数据卷升级时先备份商品库和购买库，启动两个数据库后执行 `bash scripts/init-orders.sh`，再构建服务。脚本只补建表和列，旧商品没有买家记录，无法反推旧订单。
-
-在仓库根目录按需执行一行。Java 测试用 JDK 25 和 Maven，业务脚本需要 Bash、curl 和 jq。
-
-| 命令 | 验证内容 |
-|---|---|
-| `./scripts/test.sh` | 清理旧编译结果并运行 Maven 测试，关闭测试环境中的 Nacos |
-| `./scripts/smoke-test.sh` | Nacos 控制台和五个服务的健康检查 |
-| `./scripts/auth-test.sh` | 登录、令牌和角色校验 |
-| `./scripts/e2e-test.sh` | 建立测试用户，经过网关完成四次购买 |
-| `./scripts/e2e-test.sh --failure` | 额外停掉两个商品实例，核对 503、数据库快照、恢复后的购买和读回。[实测记录](docs/homework/week-08/index.md) |
-| `./scripts/message-test.sh` | 触发购买，检查通知和消息队列 |
-| `./scripts/scaling-test.sh` | 单实例 → 双实例 → 停原实例 → 缩回单实例。结束后运行 `docker compose up -d product-service-replica` 恢复双实例 |
-| `./scripts/config-test.sh` | 写入 Nacos 测试配置并验证刷新，演示期间不要运行 |
-
-故障和扩容实验会改变容器状态，请分开执行。停止本地项目用 `docker compose stop`。已有数据库升级时先阅读分库说明，日常启动无需运行迁移脚本。
+</details>

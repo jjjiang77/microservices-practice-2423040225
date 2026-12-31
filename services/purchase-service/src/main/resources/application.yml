@@ -13,6 +13,10 @@ spring:
     username: ${DB_USERNAME:shangxiaotao_purchase}
     password: ${DB_PASSWORD:shangxiaotao}
   rabbitmq:
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USERNAME:guest}
@@ -46,6 +50,9 @@ app:
     purchase-routing-key: purchase.completed
 
 management:
+  tracing:
+    sampling:
+      probability: ${TRACE_SAMPLE_RATE:0.0}
   endpoints:
     web:
       exposure:

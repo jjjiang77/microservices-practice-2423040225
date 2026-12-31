@@ -98,10 +98,10 @@ product_test='shangxiaotao:
     page-size: 3'
 purchase_dev='logging:
   level:
-    com.zjgsu.jby.PurchaseService: DEBUG'
+    com.zjgsu.jby.service.PurchaseService: DEBUG'
 purchase_test='logging:
   level:
-    com.zjgsu.jby.PurchaseService: INFO'
+    com.zjgsu.jby.service.PurchaseService: INFO'
 
 echo "== Week10 配置中心验证 =="
 echo "Nacos: $NACOS  Namespace: dev/test  Group: $GROUP"
@@ -129,6 +129,11 @@ if put_config dev shangxiaotao-common-dev.yml "$common_dev" \
   pass "已发布 dev / test 各 4 个 Data ID"
 else
   fail "配置发布失败"
+fi
+
+# 新环境先下发配置，等业务服务启动后再做动态刷新测试。
+if [[ ${1:-} == --init-only ]]; then
+  exit "$FAILS"
 fi
 
 # 4. 服务读取 dev 配置

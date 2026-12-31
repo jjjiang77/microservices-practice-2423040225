@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1760" height="990" viewBox="0 0 1760 990" font-family="PingFang SC, Microsoft YaHei, sans-serif">
+<rect x="0" y="0" width="1760" height="990" rx="0" fill="white"/>
+<text x="54" y="80" font-size="48" font-weight="700" text-anchor="start" fill="#102a4d">商小淘监控与持续集成</text>
+<rect x="56" y="144" width="532" height="80" rx="16" fill="#064382"/>
+<text x="322" y="196" font-size="31" font-weight="600" text-anchor="middle" fill="white">运行监控</text>
+<rect x="56" y="260" width="532" height="150" rx="16" fill="#ebf3ff"/>
+<text x="322" y="320" font-size="30" font-weight="600" text-anchor="middle" fill="#205ccd">六个采集目标</text>
+<text x="322" y="369" font-size="23" font-weight="500" text-anchor="middle" fill="#102a4d">网关、四个业务服务及商品副本</text>
+<text x="322" y="457" font-size="40" font-weight="600" text-anchor="middle" fill="#205ccd">↓</text>
+<rect x="56" y="474" width="532" height="150" rx="16" fill="#ebf3ff"/>
+<text x="322" y="534" font-size="30" font-weight="600" text-anchor="middle" fill="#205ccd">Prometheus · 19090</text>
+<text x="322" y="583" font-size="23" font-weight="500" text-anchor="middle" fill="#102a4d">每 5 秒拉取 Actuator 指标</text>
+<text x="322" y="671" font-size="40" font-weight="600" text-anchor="middle" fill="#205ccd">↓</text>
+<rect x="56" y="688" width="532" height="150" rx="16" fill="#ebf3ff"/>
+<text x="322" y="748" font-size="30" font-weight="600" text-anchor="middle" fill="#205ccd">Grafana · 13000</text>
+<text x="322" y="797" font-size="23" font-weight="500" text-anchor="middle" fill="#102a4d">查看流量、延迟、错误与堆内存</text>
+<rect x="614" y="144" width="532" height="80" rx="16" fill="#00765e"/>
+<text x="880" y="196" font-size="31" font-weight="600" text-anchor="middle" fill="white">请求追踪</text>
+<rect x="614" y="260" width="532" height="150" rx="16" fill="#e4f7f1"/>
+<text x="880" y="320" font-size="30" font-weight="600" text-anchor="middle" fill="#00805e">Gateway</text>
+<text x="880" y="369" font-size="23" font-weight="500" text-anchor="middle" fill="#102a4d">接收请求并传递追踪上下文</text>
+<text x="880" y="457" font-size="40" font-weight="600" text-anchor="middle" fill="#00805e">↓</text>
+<rect x="614" y="474" width="532" height="150" rx="16" fill="#e4f7f1"/>
+<text x="880" y="534" font-size="30" font-weight="600" text-anchor="middle" fill="#00805e">OpenFeign</text>
+<text x="880" y="583" font-size="23" font-weight="500" text-anchor="middle" fill="#102a4d">关联购买、商品和用户服务</text>
+<text x="880" y="671" font-size="40" font-weight="600" text-anchor="middle" fill="#00805e">↓</text>
+<rect x="614" y="688" width="532" height="150" rx="16" fill="#e4f7f1"/>
+<text x="880" y="748" font-size="30" font-weight="600" text-anchor="middle" fill="#00805e">Zipkin · 19411</text>
+<text x="880" y="797" font-size="23" font-weight="500" text-anchor="middle" fill="#102a4d">按 traceId 查看调用顺序与耗时</text>
+<rect x="1172" y="144" width="532" height="80" rx="16" fill="#064382"/>
+<text x="1438" y="196" font-size="31" font-weight="600" text-anchor="middle" fill="white">GitHub Actions</text>
+<rect x="1172" y="260" width="532" height="150" rx="16" fill="#ebf3ff"/>
+<text x="1438" y="320" font-size="30" font-weight="600" text-anchor="middle" fill="#205ccd">推送、PR 或手动触发</text>
+<text x="1438" y="369" font-size="23" font-weight="500" text-anchor="middle" fill="#102a4d">执行 Maven 测试并保存报告</text>
+<text x="1438" y="457" font-size="40" font-weight="600" text-anchor="middle" fill="#205ccd">↓</text>
+<rect x="1172" y="474" width="532" height="150" rx="16" fill="#ebf3ff"/>
+<text x="1438" y="534" font-size="30" font-weight="600" text-anchor="middle" fill="#205ccd">Docker 构建</text>
+<text x="1438" y="583" font-size="23" font-weight="500" text-anchor="middle" fill="#102a4d">验证 Compose 并构建五个镜像</text>
+<text x="1438" y="671" font-size="40" font-weight="600" text-anchor="middle" fill="#205ccd">↓</text>
+<rect x="1172" y="688" width="532" height="150" rx="16" fill="#ebf3ff"/>
+<text x="1438" y="748" font-size="30" font-weight="600" text-anchor="middle" fill="#205ccd">main 分支推送</text>
+<text x="1438" y="797" font-size="23" font-weight="500" text-anchor="middle" fill="#102a4d">临时部署，验证健康和交易通知</text>
+<text x="56" y="925" font-size="25" font-weight="500" text-anchor="start" fill="#506781">异步通知通过订单号和 eventId 关联。临时部署随任务结束释放。</text></svg>

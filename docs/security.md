@@ -65,7 +65,7 @@ JWT 中的 `role` 是唯一可信来源；网关不会读取客户端传入的 `
 
 - 注册接口 `POST /api/users` 必填 `password`（8-64 位）。
 - 使用 `BCryptPasswordEncoder(10)`，每次加盐；数据库列 `password_hash VARCHAR(100)`。
-- 代码、SQL、日志、Token 中都不出现明文密码。
+- 业务表只保存密码哈希。课程种子账号的测试口令公开，仅供本机使用。
 - `JWT_SECRET` 至少 32 字符随机值，可用 `openssl rand -base64 32` 生成；`gateway-service` 与 `user-service` 必须一致。
 - `.env` 已被 `.gitignore` 忽略，`.env.example` 只保留占位符。
 

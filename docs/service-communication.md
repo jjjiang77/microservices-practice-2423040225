@@ -1,5 +1,7 @@
 # 商小淘服务通信
 
+![交易流程](images/service-flow.png)
+
 ```mermaid
 sequenceDiagram
     participant B as 买家
@@ -16,10 +18,11 @@ sequenceDiagram
     G->>U: OpenFeign GET /api/users/{buyerId}
     G->>G: 校验商品状态并更新商品库
     G-->>P: 商品状态 RESERVED
-    P->>P: 更新为 PENDING_HANDOVER
-    P->>Q: 尝试发布 purchase.created
+    P->>P: 同一事务更新订单并写入 Outbox
     P-->>A: 返回结果
     A-->>B: 订单详情
+    P->>Q: 后台任务投递 purchase.created
+    Q-->>P: 已确认且未退回，删除待发记录
 ```
 
 购买服务从请求体接收 productId，从可信网关头获取买家编号，商品服务维护商品状态。OpenFeign 以 `product-service` 为服务名，经 Spring Cloud LoadBalancer 选择实例。商品服务也使用 OpenFeign 按服务名调用 user-service，携带内部鉴权请求头，两条同步服务间链路均使用 Nacos 服务发现与 Spring Cloud LoadBalancer。两个商品实例共享商品库，只有主实例映射宿主机端口 8082，两个容器都监听 8082。

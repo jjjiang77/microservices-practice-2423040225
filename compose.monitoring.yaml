@@ -1,0 +1,40 @@
+x-telemetry: &telemetry
+  TRACE_SAMPLE_RATE: "1.0"
+  MANAGEMENT_TRACING_EXPORT_ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
+  MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,info,appconfig,prometheus
+  SPRING_RABBITMQ_TEMPLATE_OBSERVATION_ENABLED: "true"
+  SPRING_RABBITMQ_LISTENER_SIMPLE_OBSERVATION_ENABLED: "true"
+
+services:
+  gateway-service:
+    environment: *telemetry
+  user-service:
+    environment: *telemetry
+  product-service:
+    environment: *telemetry
+  purchase-service:
+    environment: *telemetry
+  notification-service:
+    environment: *telemetry
+  product-service-replica:
+    environment: *telemetry
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    networks: [shangxiaotao]
+    ports: ["127.0.0.1:19090:9090"]
+    volumes: ["./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+  grafana:
+    image: grafana/grafana:12.1.0
+    networks: [shangxiaotao]
+    ports: ["127.0.0.1:13000:3000"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+    volumes:
+      - ./monitoring/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/dashboard.json:/var/lib/grafana/dashboards/shop.json:ro
+  zipkin:
+    image: openzipkin/zipkin:3
+    networks: [shangxiaotao]
+    ports: ["127.0.0.1:19411:9411"]

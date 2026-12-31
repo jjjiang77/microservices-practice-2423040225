@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1760" height="990" viewBox="0 0 1760 990" font-family="PingFang SC, Microsoft YaHei, sans-serif">
+<rect x="0" y="0" width="1760" height="990" rx="0" fill="white"/>
+<text x="54" y="80" font-size="48" font-weight="700" text-anchor="start" fill="#102a4d">从注册到交易通知</text>
+<rect x="67" y="122" width="196" height="62" rx="16" fill="#064382"/>
+<text x="165" y="163" font-size="25" font-weight="600" text-anchor="middle" fill="white">浏览器</text>
+<path d="M165 184 V908" stroke="#aec2d9" stroke-width="2" stroke-dasharray="7 6"/>
+<rect x="367" y="122" width="196" height="62" rx="16" fill="#064382"/>
+<text x="465" y="163" font-size="25" font-weight="600" text-anchor="middle" fill="white">网关</text>
+<path d="M465 184 V908" stroke="#aec2d9" stroke-width="2" stroke-dasharray="7 6"/>
+<rect x="672" y="122" width="196" height="62" rx="16" fill="#064382"/>
+<text x="770" y="163" font-size="25" font-weight="600" text-anchor="middle" fill="white">用户服务</text>
+<path d="M770 184 V908" stroke="#aec2d9" stroke-width="2" stroke-dasharray="7 6"/>
+<rect x="982" y="122" width="196" height="62" rx="16" fill="#064382"/>
+<text x="1080" y="163" font-size="25" font-weight="600" text-anchor="middle" fill="white">商品服务</text>
+<path d="M1080 184 V908" stroke="#aec2d9" stroke-width="2" stroke-dasharray="7 6"/>
+<rect x="1292" y="122" width="196" height="62" rx="16" fill="#064382"/>
+<text x="1390" y="163" font-size="25" font-weight="600" text-anchor="middle" fill="white">购买服务</text>
+<path d="M1390 184 V908" stroke="#aec2d9" stroke-width="2" stroke-dasharray="7 6"/>
+<rect x="1512" y="122" width="196" height="62" rx="16" fill="#00805e"/>
+<text x="1610" y="163" font-size="25" font-weight="600" text-anchor="middle" fill="white">消息与通知</text>
+<path d="M1610 184 V908" stroke="#aec2d9" stroke-width="2" stroke-dasharray="7 6"/>
+<text x="315.0" y="226" font-size="22" font-weight="550" text-anchor="middle" fill="#205ccd">注册、登录</text>
+<path d="M165 238 H465" stroke="#205ccd" stroke-width="3"/><path d="M465 238 l-14 -7 v14Z" fill="#205ccd"/>
+<text x="617.5" y="294" font-size="22" font-weight="550" text-anchor="middle" fill="#205ccd">校验并签发 JWT</text>
+<path d="M465 306 H770" stroke="#205ccd" stroke-width="3"/><path d="M770 306 l-14 -7 v14Z" fill="#205ccd"/>
+<text x="622.5" y="362" font-size="22" font-weight="550" text-anchor="middle" fill="#205ccd">卖家经网关发布商品、审核上架</text>
+<path d="M165 374 H1080" stroke="#205ccd" stroke-width="3"/><path d="M1080 374 l-14 -7 v14Z" fill="#205ccd"/>
+<text x="315.0" y="430" font-size="22" font-weight="550" text-anchor="middle" fill="#205ccd">买家下单</text>
+<path d="M165 442 H465" stroke="#205ccd" stroke-width="3"/><path d="M465 442 l-14 -7 v14Z" fill="#205ccd"/>
+<text x="927.5" y="498" font-size="22" font-weight="550" text-anchor="middle" fill="#205ccd">校验 JWT，转发购买请求</text>
+<path d="M465 510 H1390" stroke="#205ccd" stroke-width="3"/><path d="M1390 510 l-14 -7 v14Z" fill="#205ccd"/>
+<text x="1235.0" y="566" font-size="22" font-weight="550" text-anchor="middle" fill="#205ccd">查快照，预留商品</text>
+<path d="M1390 578 H1080" stroke="#205ccd" stroke-width="3"/><path d="M1080 578 l14 -7 v14Z" fill="#205ccd"/>
+<text x="166" y="568" font-size="21" font-weight="500" text-anchor="start" fill="#506781">先保存订单快照。远程调用超时后，按原订单重试。</text>
+<text x="925.0" y="634" font-size="22" font-weight="550" text-anchor="middle" fill="#205ccd">查询买家信用分</text>
+<path d="M1080 646 H770" stroke="#205ccd" stroke-width="3"/><path d="M770 646 l14 -7 v14Z" fill="#205ccd"/>
+<text x="1235.0" y="702" font-size="22" font-weight="550" text-anchor="middle" fill="#205ccd">确认售出或取消释放</text>
+<path d="M1390 714 H1080" stroke="#205ccd" stroke-width="3"/><path d="M1080 714 l14 -7 v14Z" fill="#205ccd"/>
+<text x="166" y="704" font-size="21" font-weight="500" text-anchor="start" fill="#506781">预留成功、确认或取消时，订单状态和 Outbox 事件在同一事务中写入。</text>
+<text x="1500.0" y="770" font-size="22" font-weight="550" text-anchor="middle" fill="#00805e">投递事件</text>
+<path d="M1390 782 H1610" stroke="#00805e" stroke-width="3"/><path d="M1610 782 l-14 -7 v14Z" fill="#00805e"/>
+<text x="166" y="772" font-size="21" font-weight="500" text-anchor="start" fill="#506781">后台投递至 RabbitMQ，确认且未退回才删除待发记录。</text>
+<text x="887.5" y="838" font-size="22" font-weight="550" text-anchor="middle" fill="#00805e">通知服务按 eventId 去重，买家经网关查询站内消息</text>
+<path d="M1610 850 H165" stroke="#00805e" stroke-width="3"/><path d="M165 850 l14 -7 v14Z" fill="#00805e"/>
+<text x="56" y="951" font-size="24" font-weight="500" text-anchor="start" fill="#102a4d">蓝色为同步业务操作，绿色为通知流程。下单、取消和成交分别产生事件。</text></svg>

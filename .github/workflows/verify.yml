@@ -1,0 +1,44 @@
+name: 商小淘构建与临时部署
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - run: bash scripts/test.sh -B
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: junit
+          path: services/*/target/surefire-reports/TEST-*.xml
+      - name: Build five images
+        run: |
+          python3 scripts/init-env.py
+          docker compose -f compose.yaml -f compose.monitoring.yaml config -q
+          docker compose build gateway-service user-service product-service purchase-service notification-service
+      - name: Deploy on ephemeral runner
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          docker compose up -d --wait nacos
+          curl -fsS -X POST http://127.0.0.1:8848/nacos/v3/auth/user/admin --data-urlencode "password=$(sed -n 's/^NACOS_PASSWORD=//p' .env)" >/dev/null
+          bash scripts/config-test.sh --init-only
+          docker compose up -d --no-build
+          # 健康端点先于 Nacos 路由就绪，等匿名登录请求到达用户服务。
+          ready=false
+          for attempt in {1..40}; do
+            if bash scripts/smoke-test.sh; then
+              code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:18088/api/auth/login || true)
+              if [[ "$code" == 400 ]]; then ready=true; break; fi
+            fi
+            sleep 5
+          done
+          test "$ready" = true
+          bash scripts/e2e-test.sh --messages

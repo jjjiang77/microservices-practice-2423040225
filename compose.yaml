@@ -146,11 +146,6 @@ services:
     environment:
       # 用 compose 服务名连接商品库实例，不使用 localhost
       DB_URL: jdbc:mysql://mysql-product:3306/shangxiaotao_product?characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-      # 仅本地答辩开启，两个商品副本共享同一份限定范围。
-      DEMO_RESET_ENABLED: ${DEMO_RESET_ENABLED:-false}
-      DEMO_RESET_BUYER: ${DEMO_RESET_BUYER:-0}
-      DEMO_RESET_SELLER: ${DEMO_RESET_SELLER:-0}
-      DEMO_RESET_IDS: ${DEMO_RESET_IDS:-0}
       SERVER_TOMCAT_ACCESSLOG_ENABLED: "true"
       SERVER_TOMCAT_BASEDIR: /tmp/product-tomcat
       DB_USERNAME: shangxiaotao_product
