@@ -246,6 +246,7 @@ services:
       nacos:
         condition: service_healthy
     environment:
+      GATEWAY_INTERNAL_SECRET: ${GATEWAY_INTERNAL_SECRET:?请设置内部密钥}
       DB_URL: jdbc:mysql://mysql-notification:3306/shangxiaotao_notification?serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
       DB_USERNAME: shangxiaotao_notification
       DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-${MYSQL_PASSWORD:?请设置 MYSQL_PASSWORD}}

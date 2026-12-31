@@ -32,10 +32,14 @@
 | 角色 | 可访问接口 | 说明 |
 | --- | --- | --- |
 | 匿名 | `POST /api/auth/login`、`POST /api/users`、`GET /actuator/health` | 登录、注册、健康检查 |
-| STUDENT | `GET /api/users/**`、`/api/products/**`、`/api/purchases/**` | 日常买卖 |
-| ADMIN | 上述接口 + `GET /api/admin/users` | 用户管理 |
+| STUDENT | `GET /api/users/**`、`/api/products/**`、`/api/purchases/**` | 日常买卖，另可查询本人通知 |
+| ADMIN | 上述接口及用户管理、通知列表和汇总 | 个人通知路径仍限本人 |
 
 JWT 中的 `role` 是唯一可信来源；网关不会读取客户端传入的 `X-User-Role`。
+
+通知服务使用 Compose 注入的 `GATEWAY_INTERNAL_SECRET` 验证网关来源。个人查询使用网关传递的用户编号，全量和汇总要求 ADMIN 角色。角色与用户编号由网关从已验证的令牌中提取。
+
+退出登录仅清除浏览器 sessionStorage，令牌仍按 exp 到期。HS256 使用共享密钥，网关和用户服务均需保护该密钥。后续可采用非对称签名，将签发私钥仅保留在用户服务。
 
 ## 三、网关路由表
 
@@ -43,6 +47,7 @@ JWT 中的 `role` 是唯一可信来源；网关不会读取客户端传入的 `
 | --- | --- | --- | --- |
 | user-service | `/api/users/**,/api/auth/**,/api/admin/**` | `lb://user-service` | 按路径区分公开/登录/管理员 |
 | product-service | `/api/products/**` | `lb://product-service` | 需登录 |
+| notification-service | `/api/notifications/**` | `lb://notification-service` | 本人或管理员，按接口区分 |
 | purchase-service | `/api/purchases/**` | `lb://purchase-service` | 需登录 |
 
 网关本机端口 18088，健康检查 `GET /actuator/health`。业务服务仅绑定 `127.0.0.1` 供调试，对外只暴露网关。

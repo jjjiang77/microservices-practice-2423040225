@@ -2,6 +2,11 @@ package com.zjgsu.jby.notification.controller;
 
 import com.zjgsu.jby.notification.store.NotificationStore;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.server.ResponseStatusException;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,23 +22,42 @@ public class NotificationController {
 
     private final NotificationStore store;
 
-    public NotificationController(NotificationStore store) {
+    private final String gatewaySecret;
+
+    public NotificationController(NotificationStore store,
+                                  @Value("${GATEWAY_INTERNAL_SECRET}") String gatewaySecret) {
+        this.gatewaySecret = gatewaySecret;
         this.store = store;
     }
 
+    @ModelAttribute
+    public void requireGateway(@RequestHeader(value = "X-Gateway-Secret", defaultValue = "") String secret) {
+        if (gatewaySecret.isBlank() || !gatewaySecret.equals(secret)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+    }
+
+    private void requireAdmin(String role) {
+        if (!"ADMIN".equals(role)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    }
+
     @GetMapping("/{userId}")
-    public List<Map<String, Object>> byUser(@PathVariable Long userId) {
+    public List<Map<String, Object>> byUser(@PathVariable Long userId,
+            @RequestHeader(value = "X-User-Id", defaultValue = "") String currentUser) {
+        if (!userId.toString().equals(currentUser)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         return store.forUser(userId);
     }
 
     @GetMapping
-    public List<Map<String, Object>> all() {
+    public List<Map<String, Object>> all(@RequestHeader(value = "X-User-Role", defaultValue = "") String role) {
+        requireAdmin(role);
         return store.all();
     }
 
     @GetMapping("/summary")
-    public Map<String, Object> summary() {
+    public Map<String, Object> summary(@RequestHeader(value = "X-User-Role", defaultValue = "") String role) {
+        requireAdmin(role);
         List<Map<String, Object>> all = store.all();
-        return Map.of("total", all.size(), "eventTypes", List.of("PURCHASE_COMPLETED"));
+        return Map.of("total", all.size(), "eventTypes", all.stream().map(row -> row.get("type")).distinct().toList());
     }
 }

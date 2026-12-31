@@ -16,7 +16,9 @@
 | POST /purchases/{id}/confirm | 买家确认收货 | COMPLETED |
 | POST /purchases/{id}/cancel | 买家取消 | CANCELLED |
 | POST /purchases/{id}/retry | 重试原方向，适用于 CREATING、CONFIRMING、CANCELLING | 更新后的订单 |
-| GET /notifications/{userId} | 查询站内消息 | 通知列表，异步到达 |
+| GET /notifications/{userId} | 仅本人可查，路径编号须与登录身份一致 | 最近 100 条通知 |
+| GET /notifications | 仅 ADMIN | 每位用户最近 100 条通知 |
+| GET /notifications/summary | 仅 ADMIN | 上述列表的记录数与实际事件类型 |
 
 ## 下单示例
 
